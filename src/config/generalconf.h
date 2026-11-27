@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class QVBoxLayout;
+class QGridLayout;
 class QCheckBox;
 class QPushButton;
 class QLabel;
@@ -99,6 +100,7 @@ private:
     void initShowTrayIcon();
     void initSquareMagnifier();
     void initUndoLimit(QVBoxLayout* layout);
+    void initJpegQuality(QVBoxLayout* layout);
     void initSaveSettings();
     void initUploadWithoutConfirmation();
     void initUseJpgForClipboard();
@@ -106,7 +108,6 @@ private:
     void initUploadClientSecret();
     void initSaveLastRegion();
     void initShowSelectionGeometry();
-    void initJpegQuality();
     void initReverseArrow();
     void initDrawCircleCounterOutline();
     void initInsecurePixelate();
@@ -121,11 +122,15 @@ private:
 #endif
 
     QVBoxLayout* addSection(const QString& title);
+    void beginOptionsSection(const QString& title, int columns);
+    void addOption(QWidget* option);
 
     // class members
     QVBoxLayout* m_layout;
     QVBoxLayout* m_scrollAreaLayout;
-    QVBoxLayout* m_sectionLayout;
+    QGridLayout* m_optionsLayout;
+    int m_optionColumns;
+    int m_optionCount;
     QCheckBox* m_sysNotifications;
     QCheckBox* m_abortNotifications;
     QCheckBox* m_showTray;

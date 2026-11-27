@@ -46,6 +46,20 @@ QListWidget#settingsNavigation::item:selected:active { background: #bed7fb; }
 QListWidget#settingsNavigation::item:focus { outline: none; }
 QScrollArea#settingsScroll { background: #f7faff; border: 0; }
 QWidget#settingsScrollContent, QWidget#settingsViewport { background: #f7faff; }
+QScrollBar { background: #e8eff8; border: 0; border-radius: 3px; margin: 0; }
+QScrollBar:vertical { width: 7px; }
+QScrollBar:horizontal { height: 7px; }
+QScrollBar::handle { background: #9cafc6; border-radius: 3px; }
+QScrollBar::handle:vertical { min-height: 26px; }
+QScrollBar::handle:horizontal { min-width: 26px; }
+QScrollBar::handle:hover { background: #7895b7; }
+QScrollBar::handle:pressed { background: #5e7da3; }
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0; height: 0; border: 0; background: none;
+}
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+QScrollBar::up-arrow, QScrollBar::down-arrow,
+QScrollBar::left-arrow, QScrollBar::right-arrow { image: none; }
 QGroupBox {
     background: white; border: 1px solid #d7e1ed; border-radius: 8px;
     margin-top: 12px; padding-top: 6px;

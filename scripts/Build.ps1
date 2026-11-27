@@ -48,17 +48,36 @@ function Assert-LocalDirectory([string]$Path) {
     }
 }
 
-function Get-DevelopmentProcess {
+function Get-DevelopmentProcesses {
     Get-Process flameshot -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq $developmentExe } |
-        Select-Object -First 1
+        Where-Object { $_.Path -eq $developmentExe }
+}
+
+function Stop-DevelopmentInstances {
+    foreach ($process in (Get-DevelopmentProcesses)) {
+        if ($process.HasExited) { continue }
+
+        Write-Host "[build] Closing development Flameshot (PID $($process.Id))."
+        try {
+            if ($process.CloseMainWindow() -and $process.WaitForExit(5000)) { continue }
+            if (!$process.HasExited) {
+                Write-Host "[build] Stopping development Flameshot (PID $($process.Id))."
+                $process.Kill()
+            }
+        } catch {
+            if (!$process.HasExited) { throw }
+        }
+        if (!$process.WaitForExit(5000)) {
+            throw "Development Flameshot (PID $($process.Id)) did not exit."
+        }
+    }
 }
 
 function Start-DevelopmentSettings {
     if (!(Test-Path -LiteralPath $developmentExe -PathType Leaf)) {
         throw 'The development executable is missing. Run build_change.bat build first.'
     }
-    $running = Get-DevelopmentProcess
+    $running = Get-DevelopmentProcesses | Select-Object -First 1
     if ($running) {
         Write-Host "[run] Development settings are already open (PID $($running.Id))."
         return
@@ -74,6 +93,7 @@ build_change.bat [all|build|run|clean]
   build          Incremental build and stage the development executable.
   run            Open settings from the existing development build.
   clean          Rebuild generated targets, stage, and open settings.
+  Build commands automatically close existing development instances.
 
 build_portable.bat [all|build|package-only|clean]
   all, build     Incremental build and produce the versioned portable ZIP.
@@ -108,10 +128,6 @@ try {
         if ($Action -eq 'run') {
             Start-DevelopmentSettings
             exit 0
-        }
-        $running = Get-DevelopmentProcess
-        if ($running) {
-            throw "Close the development settings window (PID $($running.Id)) before staging a new build."
         }
     }
 
@@ -170,6 +186,7 @@ try {
 
         $buildArguments = @('--build', $build, '--config', 'Release', '--parallel', "$jobs")
         if ($Action -eq 'clean') { $buildArguments += '--clean-first' }
+        if ($Mode -eq 'App') { Stop-DevelopmentInstances }
         Invoke-BuildTool $cmake $buildArguments
     }
 
