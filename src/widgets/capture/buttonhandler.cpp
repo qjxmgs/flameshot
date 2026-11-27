@@ -6,6 +6,8 @@
 
 #include <QPoint>
 #include <QScreen>
+#include <algorithm>
+#include <iterator>
 
 // ButtonHandler is a handler for every active button. It makes easier to
 // manipulate the buttons as a unit.
@@ -313,6 +315,91 @@ void ButtonHandler::positionButtonsInside(int index)
     m_buttonsAreInside = true;
 }
 
+int ButtonHandler::buttonsPerRow(int availableWidth) const
+{
+    return qMax(1, (availableWidth + m_separator) / m_buttonExtendedSize);
+}
+
+int ButtonHandler::bottomRowsHeight(int availableWidth) const
+{
+    if (m_vectorButtons.isEmpty()) {
+        return 0;
+    }
+    const int perRow = buttonsPerRow(availableWidth);
+    const int rows = (m_vectorButtons.size() + perRow - 1) / perRow;
+    return rows * m_buttonExtendedSize - m_separator;
+}
+
+void ButtonHandler::avoidPanels(const QRect& captureArea,
+                                const QRect& leftPanel,
+                                const QRect& rightPanel,
+                                const QRect& selection)
+{
+    if (m_vectorButtons.isEmpty()) {
+        return;
+    }
+    const QRegion panels = QRegion(leftPanel) + rightPanel;
+    const QSize buttonSize(m_buttonBaseSize, m_buttonBaseSize);
+    const auto needsSpace = [&captureArea, &panels, buttonSize](const auto* button) {
+        const QRect area(button->pos(), buttonSize);
+        return !captureArea.contains(area) || panels.intersects(area);
+    };
+    if (std::none_of(m_vectorButtons.cbegin(), m_vectorButtons.cend(), needsSpace)) {
+        return;
+    }
+
+    const QRect below(
+      QPoint(captureArea.left(), selection.bottom() + 1 + m_separator),
+      captureArea.bottomRight());
+    const QRect above(
+      captureArea.topLeft(),
+      QPoint(captureArea.right(), selection.top() - 1 - m_separator));
+    const QRect between(
+      QPoint(leftPanel.right() + 1 + m_separator, selection.top()),
+      QPoint(rightPanel.left() - 1 - m_separator, selection.bottom()));
+    const QRect left(
+      captureArea.topLeft(),
+      QPoint(leftPanel.left() - 1 - m_separator, captureArea.bottom()));
+    const QRect right(
+      QPoint(rightPanel.right() + 1 + m_separator, captureArea.top()),
+      captureArea.bottomRight());
+    const QRect candidateAreas[] = { below, above, between, left, right };
+    const auto area = std::find_if(
+      std::begin(candidateAreas),
+      std::end(candidateAreas),
+      [this](const QRect& r) {
+          return r.width() >= m_buttonBaseSize &&
+                 r.height() >= bottomRowsHeight(r.width());
+      });
+    if (area == std::end(candidateAreas)) {
+        return;
+    }
+
+    const int perRow = buttonsPerRow(area->width());
+    const int buttonCount = m_vectorButtons.size();
+    const int widestRow = qMin(perRow, buttonCount);
+    const int rowWidth = widestRow * m_buttonExtendedSize - m_separator;
+    const int shift = calculateShift(widestRow, true);
+    const int centerX = qBound(area->left() + shift,
+                               selection.center().x(),
+                               area->right() + 1 - rowWidth + shift);
+    const int top = area->top() > selection.bottom()
+                      ? area->top()
+                      : area->bottom() + 1 - bottomRowsHeight(area->width());
+    QPoint center(centerX, top);
+    for (int index = 0; index < buttonCount;) {
+        const int count = qMin(perRow, buttonCount - index);
+        moveButtonsToPoints(horizontalPoints(center, count, true), index);
+        center.ry() += m_buttonExtendedSize;
+    }
+    m_buttonsAreInside = std::any_of(
+      m_vectorButtons.cbegin(),
+      m_vectorButtons.cend(),
+      [&selection, buttonSize](const auto* button) {
+          return selection.intersects(QRect(button->pos(), buttonSize));
+      });
+}
+
 void ButtonHandler::ensureSelectionMinimumSize()
 {
     // Detect if a side is smaller than a button in order to prevent collision
@@ -373,15 +460,14 @@ bool ButtonHandler::contains(const QPoint& p) const
     if (m_vectorButtons.isEmpty()) {
         return false;
     }
-    QPoint first(m_vectorButtons.first()->pos());
-    QPoint last(m_vectorButtons.last()->pos());
-    bool firstIsTopLeft = (first.x() <= last.x() && first.y() <= last.y());
-    QPoint topLeft = firstIsTopLeft ? first : last;
-    QPoint bottonRight = firstIsTopLeft ? last : first;
-    topLeft += QPoint(-m_separator, -m_separator);
-    bottonRight += QPoint(m_buttonExtendedSize, m_buttonExtendedSize);
-    QRegion r(QRect(topLeft, bottonRight).normalized());
-    return r.contains(p);
+    const QSize buttonSize(m_buttonBaseSize, m_buttonBaseSize);
+    const QMargins padding(m_separator, m_separator, m_separator, m_separator);
+    return std::any_of(
+      m_vectorButtons.cbegin(),
+      m_vectorButtons.cend(),
+      [&p, buttonSize, padding](const auto* button) {
+          return (QRect(button->pos(), buttonSize) + padding).contains(p);
+      });
 }
 
 void ButtonHandler::updateScreenRegions(const QVector<QRect>& rects)

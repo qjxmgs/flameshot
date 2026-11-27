@@ -5,7 +5,6 @@
 #include "utils/colorutils.h"
 #include "utils/pathinfo.h"
 #include "widgets/panel/colorgrabwidget.h"
-#include "widgets/panel/utilitypanel.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -13,7 +12,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QShortcut>
 #include <QSlider>
 #include <QVBoxLayout>
 #if defined(Q_OS_MACOS)
@@ -25,10 +23,11 @@ SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
   , m_layout(new QVBoxLayout(this))
   , m_pixmap(p)
 {
-
     if (parent != nullptr) {
         parent->installEventFilter(this);
     }
+
+    m_layout->addWidget(new QLabel(tr("Tool Settings"), this));
 
     auto* colorLayout = new QGridLayout();
 
@@ -92,6 +91,7 @@ SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
     gridHBoxLayout->addWidget(m_gridCheck);
     gridHBoxLayout->addWidget(m_gridSizeSpin);
     m_layout->addLayout(gridHBoxLayout);
+    m_layout->addStretch();
 
     // tool size sigslots
     connect(m_toolSizeSpin,
@@ -140,6 +140,28 @@ SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
             &SidePanelWidget::gridSizeChanged);
 }
 
+QWidget* SidePanelWidget::toolWidget() const
+{
+    return m_toolWidget;
+}
+
+void SidePanelWidget::setToolWidget(QWidget* widget)
+{
+    if (m_toolWidget == widget) {
+        return;
+    }
+    if (m_toolWidget) {
+        m_layout->removeWidget(m_toolWidget);
+        m_toolWidget->hide();
+        m_toolWidget->deleteLater();
+    }
+    m_toolWidget = widget;
+    if (widget) {
+        widget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_layout->insertWidget(1, widget);
+    }
+}
+
 void SidePanelWidget::onColorChanged(const QColor& color)
 {
     m_color = color;
@@ -156,6 +178,9 @@ void SidePanelWidget::onToolSizeChanged(int t)
 
 void SidePanelWidget::startColorGrab()
 {
+    if (m_colorGrabber) {
+        return;
+    }
     m_revertColor = m_color;
     m_colorGrabber = new ColorGrabWidget(m_pixmap);
     connect(m_colorGrabber,
@@ -171,20 +196,22 @@ void SidePanelWidget::startColorGrab()
             this,
             &SidePanelWidget::onColorGrabAborted);
 
-    emit hidePanel();
+    emit colorGrabActiveChanged(true);
     m_colorGrabber->startGrabbing();
 }
 
-void SidePanelWidget::onColorGrabFinished()
+void SidePanelWidget::onColorGrabFinished(const QColor& color)
 {
-    finalizeGrab();
-    m_color = m_colorGrabber->color();
+    m_color = color;
+    m_colorGrabber = nullptr;
+    emit colorGrabActiveChanged(false);
     emit colorChanged(m_color);
 }
 
 void SidePanelWidget::onColorGrabAborted()
 {
-    finalizeGrab();
+    m_colorGrabber = nullptr;
+    emit colorGrabActiveChanged(false);
     // Restore color that was selected before we started grabbing
     onColorChanged(m_revertColor);
 }
@@ -192,11 +219,6 @@ void SidePanelWidget::onColorGrabAborted()
 void SidePanelWidget::onTemporaryColorUpdated(const QColor& color)
 {
     updateColorNoWheel(color);
-}
-
-void SidePanelWidget::finalizeGrab()
-{
-    emit showPanel();
 }
 
 void SidePanelWidget::updateColorNoWheel(const QColor& c)

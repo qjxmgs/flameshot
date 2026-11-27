@@ -5,6 +5,7 @@
 
 #include <QWidget>
 
+class QCloseEvent;
 class QKeyEvent;
 
 class ConfigWindow : public QWidget
@@ -17,8 +18,11 @@ signals:
     void updateChildren();
 
 protected:
+    void closeEvent(QCloseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
 
 private:
     void initErrorIndicator(QWidget* tab, QWidget* widget);
+
+    QSize m_openingSize;
 };

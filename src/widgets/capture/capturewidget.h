@@ -31,6 +31,7 @@ class QPaintEvent;
 class QResizeEvent;
 class QMouseEvent;
 class QScreen;
+class QScrollArea;
 class QShortcut;
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -121,7 +122,11 @@ private:
     bool startDrawObjectTool(const QPoint& pos);
     QPointer<CaptureTool> activeToolObject();
     void initContext(bool fullscreen, const CaptureRequest& req);
-    void initPanel();
+    void initPanels();
+    void setPanelsVisible(bool visible);
+    void updatePanelLayout();
+    void updateToolButtonPositions();
+    QRect visibleSelection() const;
     void initSelection();
     void initShortcuts();
     void initButtons();
@@ -196,9 +201,14 @@ private:
     QPointer<QWidget> m_toolWidget;
     QPointer<QMessageBox> m_quitPrompt;
 
-    ButtonHandler* m_buttonHandler;
-    UtilityPanel* m_panel;
-    SidePanelWidget* m_sidePanel;
+    ButtonHandler* m_buttonHandler{ nullptr };
+    UtilityPanel* m_layersPanel;
+    SidePanelWidget* m_toolSettings;
+    QScrollArea* m_toolSettingsScroll{ nullptr };
+    QScrollArea* m_layersScroll{ nullptr };
+    bool m_panelsRequestedVisible{ false };
+    bool m_panelsAutoShown{ false };
+    bool m_colorGrabActive{ false };
     ColorPicker* m_colorPicker;
     ConfigHandler m_config;
     NotifierBox* m_notifierBox;

@@ -28,6 +28,10 @@ public:
 
     void setButtons(const QVector<CaptureToolButton*>&);
     bool contains(const QPoint& p) const;
+    void avoidPanels(const QRect& captureArea,
+                     const QRect& leftPanel,
+                     const QRect& rightPanel,
+                     const QRect& selection);
     void updateScreenRegions(const QVector<QRect>& rects);
     void updateScreenRegions(const QRect& rect);
 
@@ -45,6 +49,8 @@ private:
                                    const bool upToDown) const;
 
     int calculateShift(int elements, bool reverse) const;
+    int buttonsPerRow(int availableWidth) const;
+    int bottomRowsHeight(int availableWidth) const;
 
     QRect intersectWithAreas(const QRect& rect);
 

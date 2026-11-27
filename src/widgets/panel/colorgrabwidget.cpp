@@ -59,11 +59,6 @@ void ColorGrabWidget::startGrabbing()
         { tr("Esc"), tr("Cancel") } });
 }
 
-QColor ColorGrabWidget::color()
-{
-    return m_color;
-}
-
 bool ColorGrabWidget::eventFilter(QObject*, QEvent* event)
 {
     // Consume shortcut events and handle key presses from whole app

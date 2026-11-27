@@ -73,26 +73,33 @@ function Stop-DevelopmentInstances {
     }
 }
 
-function Start-DevelopmentSettings {
+function Start-DevelopmentApp {
     if (!(Test-Path -LiteralPath $developmentExe -PathType Leaf)) {
         throw 'The development executable is missing. Run build_change.bat build first.'
     }
-    $running = Get-DevelopmentProcesses | Select-Object -First 1
-    if ($running) {
-        Write-Host "[run] Development settings are already open (PID $($running.Id))."
-        return
+    foreach ($running in (Get-DevelopmentProcesses)) {
+        $commandLine = (Get-CimInstance Win32_Process -Filter "ProcessId = $($running.Id)" `
+            -Property CommandLine -ErrorAction SilentlyContinue).CommandLine
+        # A process with arguments may be a standalone settings or capture window.
+        if ($commandLine -match '^\s*(?:"[^"]+"|\S+)\s*$' -and !$running.HasExited) {
+            Write-Host "[run] Development Flameshot is already running (PID $($running.Id))."
+            return
+        }
     }
-    Write-Host "[run] $developmentExe config"
-    Start-Process -FilePath $developmentExe -ArgumentList 'config' -WorkingDirectory (Split-Path $developmentExe)
+    Write-Host "[run] $developmentExe"
+    $process = Start-Process -FilePath $developmentExe -WorkingDirectory (Split-Path $developmentExe) -PassThru
+    if ($process.WaitForExit(1200)) {
+        throw "Development Flameshot exited during startup (exit $($process.ExitCode)). Check whether another Flameshot instance is already running."
+    }
 }
 
 if ($Action -eq 'help') {
     Write-Host @'
 build_change.bat [all|build|run|clean]
-  all            Incremental build, stage, and open development settings (default).
+  all            Incremental build, stage, and start Flameshot in the tray (default).
   build          Incremental build and stage the development executable.
-  run            Open settings from the existing development build.
-  clean          Rebuild generated targets, stage, and open settings.
+  run            Start Flameshot from the existing development build.
+  clean          Rebuild generated targets, stage, and start Flameshot.
   Build commands automatically close existing development instances.
 
 build_portable.bat [all|build|package-only|clean]
@@ -126,7 +133,7 @@ try {
         Assert-LocalDirectory $development
         Assert-LocalDirectory (Split-Path $developmentExe)
         if ($Action -eq 'run') {
-            Start-DevelopmentSettings
+            Start-DevelopmentApp
             exit 0
         }
     }
@@ -212,7 +219,7 @@ try {
                 Set-Content -LiteralPath $developmentConfig -Encoding ASCII
         }
         Write-Host "[development] $developmentExe"
-        if ($Action -in @('all', 'clean')) { Start-DevelopmentSettings }
+        if ($Action -in @('all', 'clean')) { Start-DevelopmentApp }
     }
     exit 0
 } catch {

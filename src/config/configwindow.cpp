@@ -7,23 +7,28 @@
 #include "config/generalconf.h"
 #include "config/shortcutswidget.h"
 #include "config/visualseditor.h"
+#include "core/qguiappcurrentscreen.h"
 #include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 #include "utils/pathinfo.h"
 
+#include <QCloseEvent>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QPalette>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
+#include <QSettings>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
 #include <utility>
 
 namespace {
+const auto windowSizeKey = QStringLiteral("WindowState/configWindowSize");
 const auto settingsStyle = QStringLiteral(R"(
 ConfigWindow { background: #f7faff; color: #17273d; }
 QLabel#settingsHeading { font-size: 19px; font-weight: bold; }
@@ -242,7 +247,34 @@ ConfigWindow::ConfigWindow(QWidget* parent)
             general,
             &GeneralConf::updateComponents);
 
-    resize(790, 700);
+    const QSettings settings(ConfigHandler().configFilePath(),
+                             QSettings::IniFormat);
+    const auto savedSize = settings.value(windowSizeKey).toSize();
+    auto requestedSize = savedSize.isEmpty() ? QSize(790, 700) : savedSize;
+    if (const auto* screen = QGuiAppCurrentScreen().currentScreen()) {
+        requestedSize = requestedSize.boundedTo(screen->availableSize());
+    }
+    layout->activate();
+    resize(requestedSize);
+    m_openingSize = size();
+}
+
+void ConfigWindow::closeEvent(QCloseEvent* e)
+{
+    QWidget::closeEvent(e);
+
+    const auto normalSize = normalGeometry().size();
+    if (!e->isAccepted() || normalSize.isEmpty() ||
+        normalSize == m_openingSize) {
+        return;
+    }
+    ConfigHandler config;
+    if (config.hasError()) {
+        return;
+    }
+    QSettings settings(config.configFilePath(), QSettings::IniFormat);
+    settings.setValue(windowSizeKey, normalSize);
+    settings.sync();
 }
 
 void ConfigWindow::keyPressEvent(QKeyEvent* e)

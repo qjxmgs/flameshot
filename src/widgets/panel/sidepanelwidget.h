@@ -4,6 +4,7 @@
 #pragma once
 
 #include "QtColorWidgets/color_wheel.hpp"
+#include <QPointer>
 #include <QSpinBox>
 #include <QWidget>
 
@@ -27,13 +28,13 @@ class SidePanelWidget : public QWidget
 
 public:
     explicit SidePanelWidget(QPixmap* p, QWidget* parent = nullptr);
+    [[nodiscard]] QWidget* toolWidget() const;
+    void setToolWidget(QWidget* widget);
 
 signals:
     void colorChanged(const QColor& color);
     void toolSizeChanged(int size);
-    void togglePanel();
-    void showPanel();
-    void hidePanel();
+    void colorGrabActiveChanged(bool active);
     void displayGridChanged(bool display);
     void gridSizeChanged(int size);
 
@@ -43,20 +44,20 @@ public slots:
     void startColorGrab();
 
 private slots:
-    void onColorGrabFinished();
+    void onColorGrabFinished(const QColor& color);
     void onColorGrabAborted();
     void onTemporaryColorUpdated(const QColor& color);
 
 private:
-    void finalizeGrab();
     void updateColorNoWheel(const QColor& color);
 
     bool eventFilter(QObject* obj, QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 
     QVBoxLayout* m_layout;
+    QPointer<QWidget> m_toolWidget;
     QPushButton* m_colorGrabButton;
-    ColorGrabWidget* m_colorGrabber{};
+    QPointer<ColorGrabWidget> m_colorGrabber;
     color_widgets::ColorWheel* m_colorWheel;
     QLabel* m_colorLabel;
     QLineEdit* m_colorHex;

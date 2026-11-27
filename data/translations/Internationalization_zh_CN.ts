@@ -292,9 +292,9 @@ Press Space to open the side panel.</source>
 按下空格键以打开侧边面板。</translation>
     </message>
     <message>
-        <location filename="../../src/widgets/capture/capturewidget.cpp" line="1215"/>
-        <source>Tool Settings</source>
-        <translation>工具设置</translation>
+        <location filename="../../src/widgets/capture/capturewidget.cpp" line="1282"/>
+        <source>Side Panels</source>
+        <translation>侧栏</translation>
     </message>
 </context>
 <context>
@@ -2914,6 +2914,11 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
 <context>
     <name>SidePanelWidget</name>
     <message>
+        <location filename="../../src/widgets/panel/sidepanelwidget.cpp" line="30"/>
+        <source>Tool Settings</source>
+        <translation>工具设置</translation>
+    </message>
+    <message>
         <source>Active thickness:</source>
         <translation type="vanished">当前宽度：</translation>
     </message>
@@ -3335,7 +3340,12 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
 <context>
     <name>UtilityPanel</name>
     <message>
-        <location filename="../../src/widgets/panel/utilitypanel.cpp" line="197"/>
+        <location filename="../../src/widgets/panel/utilitypanel.cpp" line="26"/>
+        <source>Layers</source>
+        <translation>图层</translation>
+    </message>
+    <message>
+        <location filename="../../src/widgets/panel/utilitypanel.cpp" line="48"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>

@@ -13,8 +13,6 @@ public:
 
     void startGrabbing();
 
-    QColor color();
-
 signals:
     void colorUpdated(const QColor& color);
     void colorGrabbed(const QColor& color);
