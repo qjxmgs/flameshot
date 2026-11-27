@@ -18,7 +18,7 @@ class QWidget;
 #ifdef ENABLE_IMGUR
 class UploadHistory;
 #endif
-#if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
+#if defined(Q_OS_MACOS) && defined(ENABLE_IMGUR)
 class QHotkey;
 #endif
 
@@ -102,9 +102,6 @@ private:
     int m_dockIconVisibleCount = 0;
 #endif
 
-#if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
-    QHotkey* m_HotkeyScreenshotCapture;
-#endif
 #if (defined(Q_OS_MACOS) && ENABLE_IMGUR)
     QHotkey* m_HotkeyScreenshotHistory;
 #endif

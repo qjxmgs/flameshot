@@ -822,6 +822,16 @@ Please solve them manually in the configuration file.</source>
 <context>
     <name>FlameshotDaemon</name>
     <message>
+        <location filename="../../src/core/flameshotdaemon.cpp" line="172"/>
+        <source>Could not register the screen capture shortcut %1.</source>
+        <translation>无法注册捕获屏幕快捷键 %1。</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/flameshotdaemon.cpp" line="178"/>
+        <source>The shortcut %1 is still active.</source>
+        <translation>快捷键 %1 仍然有效。</translation>
+    </message>
+    <message>
         <source>New version %1 is available</source>
         <translation type="vanished">新版本 %1 可用</translation>
     </message>
@@ -2624,8 +2634,7 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
         <translation>按下 Esc 键以取消或按下退格键以禁用键盘快捷键。</translation>
     </message>
     <message>
-        <location filename="../../src/config/setshortcutwidget.cpp" line="50"/>
-        <location filename="../../src/config/setshortcutwidget.cpp" line="55"/>
+        <location filename="../../src/config/setshortcutwidget.cpp" line="49"/>
         <source>Flameshot must be restarted for changes to take effect.</source>
         <translation>火焰截图必须重新启动以使修改生效。</translation>
     </message>

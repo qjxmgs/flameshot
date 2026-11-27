@@ -8,6 +8,10 @@
 #include "widgets/capture/capturewidget.h"
 #include "widgets/trayicon.h"
 
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+#include "qhotkey.h"
+#endif
+
 #include <QApplication>
 #include <QClipboard>
 #include <QIODevice>
@@ -128,8 +132,66 @@ void FlameshotDaemon::start()
         // Tray icon needs FlameshotDaemon::instance() to be non-null
         m_instance->initTrayIcon();
         qApp->setQuitOnLastWindowClosed(false);
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+        if (Flameshot::origin() == Flameshot::DAEMON) {
+            connect(ConfigHandler::getInstance(),
+                    &ConfigHandler::fileChanged,
+                    m_instance,
+                    &FlameshotDaemon::updateCaptureShortcut,
+                    Qt::QueuedConnection);
+            m_instance->updateCaptureShortcut();
+        }
+#endif
     }
 }
+
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+void FlameshotDaemon::updateCaptureShortcut()
+{
+    ConfigHandler config;
+    if (config.hasError()) {
+        return;
+    }
+
+    const QKeySequence shortcut(
+      config.shortcut(QStringLiteral("TAKE_SCREENSHOT")));
+    if (shortcut.isEmpty()) {
+        delete m_captureHotkey;
+        m_captureHotkey = nullptr;
+        return;
+    }
+    if (m_captureHotkey && m_captureHotkey->shortcut() == shortcut) {
+        return;
+    }
+
+    // Keep the active binding until the system accepts its replacement.
+    auto* hotkey = new QHotkey(shortcut, true, this);
+    if (!hotkey->isRegistered()) {
+        delete hotkey;
+        QString message =
+          tr("Could not register the screen capture shortcut %1.")
+            .arg(shortcut.toString(QKeySequence::NativeText));
+        if (m_captureHotkey) {
+            const QString activeShortcut =
+              m_captureHotkey->shortcut().toString(QKeySequence::NativeText);
+            message += QStringLiteral(" ") +
+                       tr("The shortcut %1 is still active.").arg(activeShortcut);
+        }
+        AbstractLogger::warning(AbstractLogger::Stderr) << message;
+        if (config.showDesktopNotification()) {
+            sendTrayNotification(message);
+        }
+        return;
+    }
+
+    connect(hotkey, &QHotkey::activated, this, []() {
+        Flameshot::instance()->gui();
+    });
+    connect(qApp, &QCoreApplication::aboutToQuit, hotkey, &QHotkey::resetShortcut);
+    delete m_captureHotkey;
+    m_captureHotkey = hotkey;
+}
+#endif
 
 void FlameshotDaemon::createPin(const QPixmap& capture, QRect geometry)
 {

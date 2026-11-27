@@ -14,6 +14,10 @@ class QDBusConnection;
 class TrayIcon;
 class CaptureWidget;
 
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+class QHotkey;
+#endif
+
 #if !defined(DISABLE_UPDATE_CHECKER)
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -72,6 +76,10 @@ private:
     void initTrayIcon();
     void enableTrayIcon(bool enable);
 
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    void updateCaptureShortcut();
+#endif
+
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     static QDBusMessage createMethodCall(const QString& method);
     static void checkDBusConnection(const QDBusConnection& connection);
@@ -83,6 +91,10 @@ private:
     bool m_clipboardSignalBlocked;
     QList<QWidget*> m_widgets;
     TrayIcon* m_trayIcon;
+
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    QHotkey* m_captureHotkey = nullptr;
+#endif
 
 #if !defined(DISABLE_UPDATE_CHECKER)
     QString m_appLatestUrl;

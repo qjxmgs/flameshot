@@ -10,6 +10,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QKeySequence>
 #include <QMap>
@@ -236,7 +237,9 @@ ConfigHandler::ConfigHandler()
         QObject::connect(m_configWatcher.data(),
                          &QFileSystemWatcher::fileChanged,
                          [](const QString& fileName) {
-                             emit getInstance()->fileChanged();
+                             auto* config = getInstance();
+                             config->m_settings.sync();
+                             emit config->fileChanged();
 
                              if (QFile(fileName).exists()) {
                                  m_configWatcher->addPath(fileName);
@@ -475,7 +478,12 @@ bool ConfigHandler::setShortcut(const QString& actionName,
     }
 done:
     m_settings.endGroup();
-    return !errorFlag;
+    if (errorFlag) {
+        return false;
+    }
+
+    m_settings.sync();
+    return m_settings.status() == QSettings::NoError;
 }
 
 QString ConfigHandler::shortcut(const QString& actionName)
@@ -771,10 +779,9 @@ QString ConfigHandler::errorMessage() const
 void ConfigHandler::ensureFileWatched() const
 {
     QFile file(m_settings.fileName());
-    if (!file.exists()) {
-        if (file.open(QFileDevice::WriteOnly)) {
-            file.close();
-        }
+    if (!file.exists() && QDir().mkpath(QFileInfo(file).absolutePath()) &&
+        file.open(QFileDevice::WriteOnly | QFileDevice::NewOnly)) {
+        file.close();
     }
     if (m_configWatcher != nullptr && m_configWatcher->files().isEmpty() &&
         qApp != nullptr // ensures that the organization name can be accessed
