@@ -4,10 +4,10 @@
 #pragma once
 
 #include <QComboBox>
-#include <QTabWidget>
 #include <QWidget>
 
 class ExtendedSlider;
+class QLabel;
 class QVBoxLayout;
 class ButtonListView;
 class UIcolorEditor;
@@ -25,16 +25,13 @@ public slots:
 private:
     QVBoxLayout* m_layout;
 
-    QTabWidget* m_tabWidget;
-
     UIcolorEditor* m_colorEditor;
-    QWidget* m_colorEditorTab;
 
     ColorPickerEditor* m_colorpickerEditor;
-    QWidget* m_colorpickerEditorTab;
 
     ButtonListView* m_buttonList;
     ExtendedSlider* m_opacitySlider;
+    QLabel* m_opacityValue;
 
     QComboBox* m_selectTranslation;
 

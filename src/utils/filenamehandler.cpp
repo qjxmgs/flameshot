@@ -31,18 +31,10 @@ QString FileNameHandler::parsedPattern()
 
 QString FileNameHandler::parseFilename(const QString& name)
 {
-    QString res = name;
-    if (name.isEmpty()) {
-        res = ConfigHandler().filenamePatternDefault();
-    }
-
-    // remove trailing characters '%' in the pattern
-    while (res.endsWith('%')) {
-        res.chop(1);
-    }
-
-    res =
-      QString::fromStdString(strfparse::format_time_string(name.toStdString()));
+    const auto pattern =
+      name.isEmpty() ? ConfigHandler().filenamePatternDefault() : name;
+    QString res = QString::fromStdString(
+      strfparse::format_time_string(pattern.toStdString()));
 
     // add the parsed pattern in a correct format for the filesystem
     res = res.replace(QLatin1String("/"), QStringLiteral("⁄"))

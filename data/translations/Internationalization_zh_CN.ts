@@ -652,6 +652,10 @@ Please solve them manually in the configuration file.</source>
         <source>&lt;b&gt;Configuration file has errors. Resolve them before continuing.&lt;/b&gt;</source>
         <translation>&lt;b&gt;配置文件存在错误。请在继续操作前进行处理。&lt;/b&gt;</translation>
     </message>
+    <message>
+        <source>Flameshot Settings</source>
+        <translation>Flameshot 设置</translation>
+    </message>
 </context>
 <context>
     <name>Controller</name>
@@ -799,6 +803,18 @@ Please solve them manually in the configuration file.</source>
         <location filename="../../src/config/filenameeditor.cpp" line="90"/>
         <source>Deletes the name</source>
         <translation>删除这个名字</translation>
+    </message>
+    <message>
+        <source>Filename format</source>
+        <translation>文件名格式</translation>
+    </message>
+    <message>
+        <source>Default format</source>
+        <translation>默认格式</translation>
+    </message>
+    <message>
+        <source>Restore saved format</source>
+        <translation>恢复已保存</translation>
     </message>
 </context>
 <context>
@@ -1222,7 +1238,7 @@ Please solve them manually in the configuration file.</source>
     <message>
         <location filename="../../src/config/generalconf.cpp" line="436"/>
         <source>Launch in background at startup</source>
-        <translation>在启动时在后台启动</translation>
+        <translation>开机时在后台启动</translation>
     </message>
     <message>
         <location filename="../../src/config/generalconf.cpp" line="437"/>
@@ -1454,6 +1470,26 @@ Please solve them manually in the configuration file.</source>
         <location filename="../../src/config/generalconf.cpp" line="954"/>
         <source>Bypass the freedesktop portal and use Qt&apos;s native X11 screen capture. Enable this if your window manager lacks xdg-desktop-portal (e.g. xmonad, i3). Only effective on X11; ignored on Wayland.</source>
         <translation>绕过 freedesktop 门户，改用 Qt 原生的 X11 屏幕捕获。如果你的窗口管理器没有 xdg-desktop-portal（例如 xmonad、i3），请启用此选项。仅在 X11 下生效，在 Wayland 上会被忽略。</translation>
+    </message>
+    <message>
+        <source>Startup and notifications</source>
+        <translation>启动与通知</translation>
+    </message>
+    <message>
+        <source>Capture behavior</source>
+        <translation>截图行为</translation>
+    </message>
+    <message>
+        <source>Save settings</source>
+        <translation>保存设置</translation>
+    </message>
+    <message>
+        <source>Uploads</source>
+        <translation>上传</translation>
+    </message>
+    <message>
+        <source>Close flameshot when idle</source>
+        <translation>空闲时关闭 Flameshot</translation>
     </message>
 </context>
 <context>
@@ -2809,6 +2845,46 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
         <source>Screenshot history</source>
         <translation>屏幕截图历史</translation>
     </message>
+    <message>
+        <source>Unassigned</source>
+        <translation>未绑定</translation>
+    </message>
+    <message>
+        <source>Click to edit shortcut</source>
+        <translation>点击编辑快捷键</translation>
+    </message>
+    <message>
+        <source>Read-only</source>
+        <translation>只读</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>快捷键</translation>
+    </message>
+    <message>
+        <source>Set Shortcut</source>
+        <translation>设置快捷键</translation>
+    </message>
+    <message>
+        <source>Could not save this shortcut. It may already be assigned or reserved.</source>
+        <translation>无法保存此快捷键。该按键组合可能已被占用或保留。</translation>
+    </message>
+    <message>
+        <source>Close Active Pinned Window</source>
+        <translation>关闭当前贴图窗口</translation>
+    </message>
+    <message>
+        <source>Right Click</source>
+        <translation>鼠标右键</translation>
+    </message>
+    <message>
+        <source>Mouse Wheel</source>
+        <translation>鼠标滚轮</translation>
+    </message>
 </context>
 <context>
     <name>SidePanelWidget</name>
@@ -2890,91 +2966,99 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
     <name>StrftimeChooserWidget</name>
     <message>
         <source>Century (00-99)</source>
-        <translation type="vanished">世纪（00-99）</translation>
+        <translation>世纪 (00–99)</translation>
     </message>
     <message>
         <source>Year (00-99)</source>
-        <translation type="vanished">年（00-99）</translation>
+        <translation>年份 (00–99)</translation>
     </message>
     <message>
         <source>Year (2000)</source>
-        <translation type="vanished">年（2000）</translation>
+        <translation>四位年份 (2000)</translation>
     </message>
     <message>
         <source>Month Name (jan)</source>
-        <translation type="vanished">月（1月 - 12月）</translation>
+        <translation>月份简称 (jan)</translation>
     </message>
     <message>
         <source>Month Name (january)</source>
-        <translation type="vanished">月（一月 - 十二月）</translation>
+        <translation>月份全称 (january)</translation>
     </message>
     <message>
         <source>Month (01-12)</source>
-        <translation type="vanished">月 (01-12)</translation>
+        <translation>月份 (01–12)</translation>
     </message>
     <message>
         <source>Week Day (1-7)</source>
-        <translation type="vanished">周内的日（1-7）</translation>
+        <translation>星期 (1–7)</translation>
     </message>
     <message>
         <source>Week (01-53)</source>
-        <translation type="vanished">周（01-53）</translation>
+        <translation>周数 (01–53)</translation>
     </message>
     <message>
         <source>Day Name (mon)</source>
-        <translation type="vanished">星期（一 - 七）</translation>
+        <translation>星期简称 (mon)</translation>
     </message>
     <message>
         <source>Day Name (monday)</source>
-        <translation type="vanished">星期（星期一 - 星期日）</translation>
+        <translation>星期全称 (monday)</translation>
     </message>
     <message>
         <source>Day (01-31)</source>
-        <translation type="vanished">天（01-31）</translation>
+        <translation>日期 (01–31)</translation>
     </message>
     <message>
         <source>Day of Month (1-31)</source>
-        <translation type="vanished">一月中的某天（1-31）</translation>
+        <translation>月内天数 (1–31)</translation>
     </message>
     <message>
         <source>Day (001-366)</source>
-        <translation type="vanished">天（001-366）</translation>
+        <translation>年内天数 (001–366)</translation>
     </message>
     <message>
         <source>Time (%H-%M-%S)</source>
-        <translation type="vanished">时间（%H-%M-%S）</translation>
+        <translation>完整时间 (%H-%M-%S)</translation>
     </message>
     <message>
         <source>Time (%H-%M)</source>
-        <translation type="vanished">时间（%H-%M）</translation>
+        <translation>时分 (%H-%M)</translation>
     </message>
     <message>
         <source>Hour (00-23)</source>
-        <translation type="vanished">小时（00-23）</translation>
+        <translation>24 小时制 (00–23)</translation>
     </message>
     <message>
         <source>Hour (01-12)</source>
-        <translation type="vanished">小时（01-12）</translation>
+        <translation>12 小时制 (01–12)</translation>
     </message>
     <message>
         <source>Minute (00-59)</source>
-        <translation type="vanished">分钟（00-59）</translation>
+        <translation>分钟 (00–59)</translation>
     </message>
     <message>
         <source>Second (00-59)</source>
-        <translation type="vanished">秒（00-59）</translation>
+        <translation>秒 (00–59)</translation>
     </message>
     <message>
         <source>Full Date (%m/%d/%y)</source>
-        <translation type="vanished">完整日期（%m/%d/%y）</translation>
+        <translation>完整日期 (%m/%d/%y)</translation>
     </message>
     <message>
         <source>Full Date (%Y-%m-%d)</source>
-        <translation type="vanished">完整日期（%Y-%m-%d）</translation>
+        <translation>完整日期 (%Y-%m-%d)</translation>
     </message>
     <message>
         <source>Full Date (%d-%m-%Y)</source>
-        <translation type="vanished">完整日期（% d—% m—%Y）</translation>
+        <translation>完整日期 (%d-%m-%Y)</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>日期</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>时间</translation>
     </message>
 </context>
 <context>
@@ -3241,22 +3325,22 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
     <message>
         <location filename="../../src/config/visualseditor.cpp" line="44"/>
         <source>Opacity of area outside selection:</source>
-        <translation>选中区域之外的不透明度：</translation>
+        <translation>选区外不透明度</translation>
     </message>
     <message>
         <location filename="../../src/config/visualseditor.cpp" line="73"/>
         <source>UI Color Editor</source>
-        <translation>用户界面颜色编辑器</translation>
+        <translation>界面颜色</translation>
     </message>
     <message>
         <location filename="../../src/config/visualseditor.cpp" line="79"/>
         <source>Colorpicker Editor</source>
-        <translation>拾色器编辑器</translation>
+        <translation>拾色器</translation>
     </message>
     <message>
         <location filename="../../src/config/visualseditor.cpp" line="84"/>
         <source>Button Selection</source>
-        <translation>按钮选择</translation>
+        <translation>工具栏按钮</translation>
     </message>
     <message>
         <location filename="../../src/config/visualseditor.cpp" line="90"/>

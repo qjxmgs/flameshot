@@ -3,10 +3,8 @@
 
 #pragma once
 
-#include <QPointer>
 #include <QWidget>
 
-class QVBoxLayout;
 class QLineEdit;
 class FileNameHandler;
 class QPushButton;
@@ -19,14 +17,14 @@ public:
     explicit FileNameEditor(QWidget* parent = nullptr);
 
 private:
-    QVBoxLayout* m_layout;
     QLineEdit* m_outputLabel;
     QLineEdit* m_nameEditor;
     FileNameHandler* m_nameHandler;
     StrftimeChooserWidget* m_helperButtons;
     QPushButton* m_saveButton;
     QPushButton* m_resetButton;
-    QPushButton* m_clearButton;
+    QPushButton* m_defaultButton;
+    QString m_savedPattern;
 
     void initLayout();
     void initWidgets();

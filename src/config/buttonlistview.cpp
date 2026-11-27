@@ -4,98 +4,104 @@
 #include "buttonlistview.h"
 #include "tools/toolfactory.h"
 #include "utils/confighandler.h"
+#include "widgets/capture/capturetoolbutton.h"
 
-#include <QListWidgetItem>
+#include <QCheckBox>
+#include <QGridLayout>
+#include <QResizeEvent>
 #include <algorithm>
+#include <memory>
 
 ButtonListView::ButtonListView(QWidget* parent)
-  : QListWidget(parent)
+  : QWidget(parent)
+  , m_layout(new QGridLayout(this))
+  , m_types(CaptureToolButton::getIterableButtonTypes())
 {
-    setMouseTracking(true);
-    setFlow(QListWidget::TopToBottom);
-    initButtonList();
-    updateComponents();
-    connect(
-      this, &QListWidget::itemClicked, this, &ButtonListView::reverseItemCheck);
-}
+    m_layout->setContentsMargins(0, 0, 0, 0);
+    m_layout->setSpacing(6);
 
-void ButtonListView::initButtonList()
-{
     ToolFactory factory;
-    auto listTypes = CaptureToolButton::getIterableButtonTypes();
-
-    for (const CaptureTool::Type t : listTypes) {
-        CaptureTool* tool = factory.CreateTool(t);
-
-        // add element to the local map
-        m_buttonTypeByName.insert(tool->name(), t);
-
-        // init the menu option
-        auto* m_buttonItem = new QListWidgetItem(this);
-
-        // when the background is lighter than gray, it uses the white icons
-        QColor bgColor = this->palette().color(QWidget::backgroundRole());
-        m_buttonItem->setIcon(tool->icon(bgColor, false));
-
-        m_buttonItem->setFlags(Qt::ItemIsUserCheckable);
-        QColor foregroundColor =
-          this->palette().color(QWidget::foregroundRole());
-        m_buttonItem->setForeground(foregroundColor);
-
-        m_buttonItem->setText(tool->name());
-        m_buttonItem->setToolTip(tool->description());
-        tool->deleteLater();
+    for (const auto type : m_types) {
+        const std::unique_ptr<CaptureTool> tool(factory.CreateTool(type));
+        auto* button = new QCheckBox(tool->name(), this);
+        button->setObjectName(QStringLiteral("settingsToolChoice"));
+        button->setIcon(tool->icon(Qt::white, false));
+        button->setIconSize(QSize(16, 16));
+        button->setToolTip(tool->description());
+        button->ensurePolished();
+        m_cellWidth = qMax(m_cellWidth, button->sizeHint().width());
+        m_buttons.append(button);
+        connect(button, &QCheckBox::clicked, this, [this, type](bool checked) {
+            updateActiveButtons(type, checked);
+        });
     }
+
+    arrangeButtons(m_cellWidth * 3 + m_layout->spacing() * 2);
+    updateComponents();
 }
 
-void ButtonListView::updateActiveButtons(QListWidgetItem* item)
+QSize ButtonListView::minimumSizeHint() const
 {
-    CaptureTool::Type bType = m_buttonTypeByName[item->text()];
-    if (item->checkState() == Qt::Checked) {
-        // Refactored to avoid external sort: insert into the correct position
-        using bt = CaptureTool::Type;
-        auto it = std::lower_bound(
-          m_listButtons.begin(), m_listButtons.end(), bType, [](bt a, bt b) {
-              return CaptureToolButton::getPriorityByButton(a) <
-                     CaptureToolButton::getPriorityByButton(b);
+    return QSize(m_cellWidth, m_layout->minimumSize().height());
+}
+
+void ButtonListView::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    arrangeButtons(event->size().width());
+}
+
+void ButtonListView::arrangeButtons(int availableWidth)
+{
+    const int spacing = m_layout->spacing();
+    const int columns =
+      qBound(1, (availableWidth + spacing) / (m_cellWidth + spacing), 4);
+    if (columns == m_columns) {
+        return;
+    }
+
+    for (auto* button : m_buttons) {
+        m_layout->removeWidget(button);
+    }
+    for (int col = 0; col < m_columns; ++col) {
+        m_layout->setColumnStretch(col, 0);
+    }
+    for (int i = 0; i < m_buttons.size(); ++i) {
+        m_layout->addWidget(m_buttons.at(i), i / columns, i % columns);
+    }
+    for (int col = 0; col < columns; ++col) {
+        m_layout->setColumnStretch(col, 1);
+    }
+    m_columns = columns;
+}
+
+void ButtonListView::updateActiveButtons(CaptureTool::Type type, bool enabled)
+{
+    ConfigHandler config;
+    auto buttons = config.buttons();
+    if (enabled && !buttons.contains(type)) {
+        const auto position = std::lower_bound(
+          buttons.begin(), buttons.end(), type, [](auto first, auto second) {
+              return CaptureToolButton::getPriorityByButton(first) <
+                     CaptureToolButton::getPriorityByButton(second);
           });
-        m_listButtons.insert(it, bType);
-    } else {
-        m_listButtons.removeOne(bType);
+        buttons.insert(position, type);
+    } else if (!enabled) {
+        buttons.removeAll(type);
     }
-    ConfigHandler().setButtons(m_listButtons);
-}
-
-void ButtonListView::reverseItemCheck(QListWidgetItem* item)
-{
-    if (item->checkState() == Qt::Checked) {
-        item->setCheckState(Qt::Unchecked);
-    } else {
-        item->setCheckState(Qt::Checked);
-    }
-    updateActiveButtons(item);
+    config.setButtons(buttons);
 }
 
 void ButtonListView::selectAll()
 {
     ConfigHandler().setAllTheButtons();
-    for (int i = 0; i < this->count(); ++i) {
-        QListWidgetItem* item = this->item(i);
-        item->setCheckState(Qt::Checked);
-    }
+    updateComponents();
 }
 
 void ButtonListView::updateComponents()
 {
-    m_listButtons = ConfigHandler().buttons();
-    auto listTypes = CaptureToolButton::getIterableButtonTypes();
-    for (int i = 0; i < this->count(); ++i) {
-        QListWidgetItem* item = this->item(i);
-        auto elem = static_cast<CaptureTool::Type>(listTypes.at(i));
-        if (m_listButtons.contains(elem)) {
-            item->setCheckState(Qt::Checked);
-        } else {
-            item->setCheckState(Qt::Unchecked);
-        }
+    const auto activeButtons = ConfigHandler().buttons();
+    for (int i = 0; i < m_buttons.size(); ++i) {
+        m_buttons.at(i)->setChecked(activeButtons.contains(m_types.at(i)));
     }
 }

@@ -13,7 +13,7 @@ class SetShortcutDialog : public QDialog
 {
     Q_OBJECT
 public:
-    explicit SetShortcutDialog(QDialog* parent = nullptr,
+    explicit SetShortcutDialog(QWidget* parent = nullptr,
                                const QString& shortcutName = "");
     const QKeySequence& shortcut();
 

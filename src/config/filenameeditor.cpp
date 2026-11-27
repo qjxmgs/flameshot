@@ -6,10 +6,15 @@
 #include "utils/confighandler.h"
 #include "utils/filenamehandler.h"
 
+#include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QShortcut>
 #include <QVBoxLayout>
 
 FileNameEditor::FileNameEditor(QWidget* parent)
@@ -21,21 +26,40 @@ FileNameEditor::FileNameEditor(QWidget* parent)
 
 void FileNameEditor::initLayout()
 {
-    m_layout = new QVBoxLayout(this);
-    auto* infoLabel = new QLabel(tr("Edit the name of your captures:"), this);
-    infoLabel->setFixedHeight(20);
-    m_layout->addWidget(infoLabel);
-    m_layout->addWidget(m_helperButtons);
-    m_layout->addWidget(new QLabel(tr("Edit:")));
-    m_layout->addWidget(m_nameEditor);
-    m_layout->addWidget(new QLabel(tr("Preview:")));
-    m_layout->addWidget(m_outputLabel);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
 
-    auto* horizLayout = new QHBoxLayout();
-    horizLayout->addWidget(m_saveButton);
-    horizLayout->addWidget(m_resetButton);
-    horizLayout->addWidget(m_clearButton);
-    m_layout->addLayout(horizLayout);
+    auto* scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("settingsScroll"));
+    scroll->viewport()->setObjectName(QStringLiteral("settingsViewport"));
+    scroll->setWidgetResizable(true);
+    auto* content = new QWidget(scroll);
+    content->setObjectName(QStringLiteral("settingsScrollContent"));
+    scroll->setWidget(content);
+    layout->addWidget(scroll, 1);
+
+    auto* body = new QVBoxLayout(content);
+    body->setContentsMargins(0, 0, 5, 0);
+    body->setSpacing(12);
+    auto* card = new QFrame(content);
+    card->setObjectName(QStringLiteral("settingsFormat"));
+    auto* form = new QFormLayout(card);
+    form->setContentsMargins(14, 13, 14, 13);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setVerticalSpacing(8);
+    form->addRow(tr("Filename format"), m_nameEditor);
+    form->addRow(tr("Preview:"), m_outputLabel);
+    body->addWidget(card);
+    body->addWidget(m_helperButtons);
+    body->addStretch();
+
+    auto* actions = new QHBoxLayout();
+    actions->addWidget(m_defaultButton, 1);
+    actions->addWidget(m_resetButton, 1);
+    actions->addWidget(m_saveButton, 1);
+    layout->addLayout(actions);
 }
 
 void FileNameEditor::initWidgets()
@@ -48,14 +72,7 @@ void FileNameEditor::initWidgets()
 
     // preview
     m_outputLabel = new QLineEdit(this);
-    m_outputLabel->setDisabled(true);
-    QString foreground = this->palette().windowText().color().name();
-    m_outputLabel->setStyleSheet(QStringLiteral("color: %1").arg(foreground));
-    QPalette pal = m_outputLabel->palette();
-    QColor color =
-      pal.color(QPalette::Disabled, m_outputLabel->backgroundRole());
-    pal.setColor(QPalette::Active, m_outputLabel->backgroundRole(), color);
-    m_outputLabel->setPalette(pal);
+    m_outputLabel->setReadOnly(true);
 
     connect(m_nameEditor,
             &QLineEdit::textChanged,
@@ -72,28 +89,32 @@ void FileNameEditor::initWidgets()
 
     // save
     m_saveButton = new QPushButton(tr("Save"), this);
+    m_saveButton->setObjectName(QStringLiteral("settingsPrimary"));
     connect(
       m_saveButton, &QPushButton::clicked, this, &FileNameEditor::savePattern);
     m_saveButton->setToolTip(tr("Saves the pattern"));
+    auto* saveShortcut = new QShortcut(QKeySequence::Save, this);
+    saveShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(
+      saveShortcut, &QShortcut::activated, m_saveButton, &QPushButton::click);
     // restore previous saved values
-    m_resetButton = new QPushButton(tr("Restore"), this);
+    m_resetButton = new QPushButton(tr("Restore saved format"), this);
     connect(
       m_resetButton, &QPushButton::clicked, this, &FileNameEditor::resetName);
     m_resetButton->setToolTip(tr("Restores the saved pattern"));
-    // clear
-    m_clearButton = new QPushButton(tr("Clear"), this);
-    connect(m_clearButton, &QPushButton::clicked, this, [this]() {
+    m_defaultButton = new QPushButton(tr("Default format"), this);
+    connect(m_defaultButton, &QPushButton::clicked, this, [this]() {
         m_nameEditor->setText(ConfigHandler().filenamePatternDefault());
         m_nameEditor->selectAll();
         m_nameEditor->setFocus();
     });
-    m_clearButton->setToolTip(tr("Deletes the name"));
 }
 
 void FileNameEditor::savePattern()
 {
     QString pattern = m_nameEditor->text();
     ConfigHandler().setFilenamePattern(pattern);
+    m_savedPattern = ConfigHandler().filenamePattern();
 }
 
 void FileNameEditor::showParsedPattern(const QString& p)
@@ -115,6 +136,10 @@ void FileNameEditor::addToNameEditor(const QString& s)
 
 void FileNameEditor::updateComponents()
 {
-    m_nameEditor->setText(ConfigHandler().filenamePattern());
-    m_outputLabel->setText(m_nameHandler->parsedPattern());
+    const auto pattern = ConfigHandler().filenamePattern();
+    if (m_savedPattern != pattern || m_outputLabel->text().isEmpty()) {
+        m_savedPattern = pattern;
+        m_nameEditor->setText(pattern);
+        showParsedPattern(pattern);
+    }
 }

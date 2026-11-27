@@ -3,112 +3,103 @@
 
 #include "strfparse.h"
 
-#include <algorithm>
+#include <QDate>
+
 #include <ctime>
-#include <iterator>
-#include <map>
-#include <sstream>
+#include <string_view>
 
 namespace strfparse {
-std::vector<std::string> split(std::string const& s, char delimiter)
+namespace {
+constexpr std::string_view supportedSpecifiers =
+  "aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ";
+
+std::string formatSpecifier(char specifier, const std::tm& time)
 {
-    std::vector<std::string> tokens;
-    std::string token;
-    std::istringstream tokenStream(s);
-    while (std::getline(tokenStream, token, delimiter)) {
-        tokens.push_back(token);
+#ifdef Q_OS_WIN
+    // The Windows CRT used by MinGW lacks some of the POSIX conversions
+    // exposed in the filename editor. Match the POSIX numeric formats here.
+    const auto date = QDate(time.tm_year + 1900, time.tm_mon + 1, time.tm_mday);
+    int isoYear;
+    switch (specifier) {
+        case 'C':
+            return QStringLiteral("%1")
+              .arg(date.year() / 100, 2, 10, QLatin1Char('0'))
+              .toStdString();
+        case 'D':
+            return date.toString(QStringLiteral("MM/dd/yy")).toStdString();
+        case 'e':
+            return QStringLiteral("%1").arg(date.day(), 2).toStdString();
+        case 'F':
+            return date.toString(Qt::ISODate).toStdString();
+        case 'g':
+        case 'G':
+            date.weekNumber(&isoYear);
+            return QStringLiteral("%1")
+              .arg(specifier == 'G' ? isoYear : isoYear % 100,
+                   specifier == 'G' ? 4 : 2,
+                   10,
+                   QLatin1Char('0'))
+              .toStdString();
+        case 'h':
+            specifier = 'b';
+            break;
+        case 'n':
+            return "\n";
+        case 'r':
+            return formatSpecifier('I', time) + ":" +
+                   formatSpecifier('M', time) + ":" +
+                   formatSpecifier('S', time) + " " +
+                   formatSpecifier('p', time);
+        case 'R':
+            return formatSpecifier('H', time) + ":" +
+                   formatSpecifier('M', time);
+        case 't':
+            return "\t";
+        case 'T':
+            return formatSpecifier('R', time) + ":" +
+                   formatSpecifier('S', time);
+        case 'u':
+            return std::to_string(date.dayOfWeek());
+        case 'V':
+            return QStringLiteral("%1")
+              .arg(date.weekNumber(), 2, 10, QLatin1Char('0'))
+              .toStdString();
     }
-    return tokens;
+#endif
+    const char pattern[] = { '%', specifier, '\0' };
+    char buffer[256];
+    const auto length = std::strftime(buffer, sizeof(buffer), pattern, &time);
+    return length > 0 ? std::string(buffer, length) : std::string(pattern, 2);
+}
 }
 
-std::vector<char> create_specifier_list()
+std::string format_time_string(const std::string& specifier)
 {
-
-    std::vector<char> allowed_specifier{ 'Y', 'H', 'a', 'A', 'b', 'B', 'c', 'C',
-                                         'd', 'D', 'e', 'F', 'g', 'G', 'h', 'H',
-                                         'I', 'j', 'm', 'M', 'n', 'p', 'r', 'R',
-                                         'S', 't', 'T', 'u', 'U', 'V', 'w', 'W',
-                                         'x', 'X', 'y', 'Y', 'z', 'Z' };
-    return allowed_specifier;
-}
-
-std::string replace_all(std::string input,
-                        std::string const& to_find,
-                        std::string const& to_replace)
-{
-    size_t pos = 0;
-    while ((pos = input.find(to_find, pos)) != std::string::npos) {
-        input.replace(pos, to_find.length(), to_replace);
-        pos += to_replace.length();
+    const auto timestamp = std::time(nullptr);
+    const auto* local = std::localtime(&timestamp);
+    if (!local) {
+        return specifier;
     }
+    const auto time = *local;
 
-    return input;
-}
-
-std::vector<char> match_specifiers(std::string const& specifier,
-                                   std::vector<char> allowed_specifier)
-{
-
-    std::vector<char> spec_list;
-
-    for (size_t i = 0; i < specifier.size() - 1; i++) {
-        if (specifier[i] == '%') {
-            spec_list.push_back(specifier[i + 1]);
+    std::string output;
+    output.reserve(specifier.size());
+    for (size_t i = 0; i < specifier.size(); ++i) {
+        if (specifier[i] == '%' && i + 1 < specifier.size()) {
+            const char code = specifier[i + 1];
+            if (code == '%') {
+                output += '%';
+                ++i;
+                continue;
+            }
+            if (supportedSpecifiers.find(code) != std::string_view::npos) {
+                output += formatSpecifier(code, time);
+                ++i;
+                continue;
+            }
         }
+        output += specifier[i];
     }
-
-    std::sort(spec_list.begin(), spec_list.end());
-    std::sort(allowed_specifier.begin(), allowed_specifier.end());
-
-    std::vector<char> overlap;
-    std::set_intersection(spec_list.begin(),
-                          spec_list.end(),
-                          allowed_specifier.begin(),
-                          allowed_specifier.end(),
-                          back_inserter(overlap));
-
-    return overlap;
-}
-
-std::string format_time_string(std::string const& specifier)
-{
-
-    if (specifier.empty()) {
-        return "";
-    }
-
-    std::time_t t = std::time(nullptr);
-    char buff[100];
-
-    auto allowed_specifier = create_specifier_list();
-
-    auto overlap = match_specifiers(specifier, allowed_specifier);
-
-    // Create "Safe" string for strftime which is the specfiers delimited by *
-    std::string lookup_string;
-    for (auto const& e : overlap) {
-        lookup_string.push_back('%');
-        lookup_string.push_back(e);
-        lookup_string.push_back('*');
-    }
-
-    std::strftime(
-      buff, sizeof(buff), lookup_string.c_str(), std::localtime(&t));
-
-    std::map<char, std::string> lookup_table;
-    auto result = split(buff, '*');
-
-    for (size_t i = 0; i < result.size(); i++) {
-        lookup_table.emplace(std::make_pair(overlap[i], result[i]));
-    }
-
-    // Sub into original string
-    std::string delim = "%";
-    auto output_string = specifier;
-    for (auto const& row : lookup_table) {
-        auto to_find = delim + row.first;
-        output_string = replace_all(output_string, to_find, row.second);
-    }
-    return output_string;
+    return output;
 }
 }

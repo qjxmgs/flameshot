@@ -3,27 +3,33 @@
 
 #pragma once
 
-#include "widgets/capture/capturetoolbutton.h"
-#include <QListWidget>
+#include "tools/capturetool.h"
 
-class ButtonListView : public QListWidget
+#include <QWidget>
+
+class QCheckBox;
+class QGridLayout;
+class QResizeEvent;
+
+class ButtonListView : public QWidget
 {
 public:
     explicit ButtonListView(QWidget* parent = nullptr);
 
-public slots:
     void selectAll();
     void updateComponents();
-
-private slots:
-    void reverseItemCheck(QListWidgetItem*);
+    QSize minimumSizeHint() const override;
 
 protected:
-    void initButtonList();
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
-    QList<CaptureTool::Type> m_listButtons;
-    QMap<QString, CaptureTool::Type> m_buttonTypeByName;
+    void arrangeButtons(int availableWidth);
+    void updateActiveButtons(CaptureTool::Type type, bool enabled);
 
-    void updateActiveButtons(QListWidgetItem*);
+    QGridLayout* m_layout;
+    QList<CaptureTool::Type> m_types;
+    QList<QCheckBox*> m_buttons;
+    int m_cellWidth = 0;
+    int m_columns = 0;
 };

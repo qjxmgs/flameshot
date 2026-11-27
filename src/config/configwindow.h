@@ -3,14 +3,9 @@
 
 #pragma once
 
-#include <QTabWidget>
+#include <QWidget>
 
-class FileNameEditor;
-class ShortcutsWidget;
-class GeneralConf;
-class QFileSystemWatcher;
-class VisualsEditor;
-class QWidget;
+class QKeyEvent;
 
 class ConfigWindow : public QWidget
 {
@@ -22,22 +17,8 @@ signals:
     void updateChildren();
 
 protected:
-    void keyPressEvent(QKeyEvent*);
+    void keyPressEvent(QKeyEvent*) override;
 
 private:
-    QTabWidget* m_tabWidget;
-
-    FileNameEditor* m_filenameEditor;
-    QWidget* m_filenameEditorTab;
-
-    ShortcutsWidget* m_shortcuts;
-    QWidget* m_shortcutsTab;
-
-    GeneralConf* m_generalConfig;
-    QWidget* m_generalConfigTab;
-
-    VisualsEditor* m_visuals;
-    QWidget* m_visualsTab;
-
     void initErrorIndicator(QWidget* tab, QWidget* widget);
 };

@@ -13,7 +13,4 @@ public:
 
 signals:
     void variableEmitted(const QString&);
-
-private:
-    static QMap<QString, QString> m_buttonData;
 };

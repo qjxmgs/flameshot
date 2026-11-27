@@ -16,27 +16,87 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMessageBox>
+#include <QMetaEnum>
+#include <QPainter>
 #include <QRect>
 #include <QScreen>
+#include <QScrollBar>
+#include <QShortcut>
 #include <QStringList>
+#include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <QVector>
 
+#include <memory>
+#include <utility>
+
+namespace {
+constexpr int shortcutColumn = 1;
+constexpr int canEditRole = Qt::UserRole + 1;
+constexpr int isBoundRole = Qt::UserRole + 2;
+
+class ShortcutKeyDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter* painter,
+               const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override
+    {
+        QStyleOptionViewItem row(option);
+        initStyleOption(&row, index);
+        const auto text = row.text;
+        row.text.clear();
+        option.widget->style()->drawControl(
+          QStyle::CE_ItemViewItem, &row, painter, option.widget);
+
+        const bool editable = index.data(canEditRole).toBool();
+        const bool bound = index.data(isBoundRole).toBool();
+        const auto textMetrics = option.fontMetrics;
+        const int width = qMin(option.rect.width() - 12,
+                               textMetrics.horizontalAdvance(text) + 18);
+        const int height =
+          qMin(option.rect.height() - 6, textMetrics.height() + 6);
+        QRect keycap(0, 0, width, height);
+        keycap.moveCenter(option.rect.center());
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(editable ? QColor("#a8bed9") : QColor("#d1dae7"),
+                             1,
+                             bound ? Qt::SolidLine : Qt::DashLine));
+        painter->setBrush(editable ? QColor("#f9fcff") : QColor("#e9eff6"));
+        painter->drawRoundedRect(keycap, 4, 4);
+        painter->setPen(editable && bound ? QColor("#204269")
+                                          : QColor("#5a6980"));
+        painter->drawText(
+          keycap,
+          Qt::AlignCenter,
+          textMetrics.elidedText(text, Qt::ElideRight, width - 8));
+        painter->restore();
+    }
+};
+}
+
 ShortcutsWidget::ShortcutsWidget(QWidget* parent)
   : QWidget(parent)
 {
-    setAttribute(Qt::WA_DeleteOnClose);
-    setWindowIcon(QIcon(GlobalValues::iconPath()));
-    setWindowTitle(tr("Hot Keys"));
+    if (isWindow()) {
+        setAttribute(Qt::WA_DeleteOnClose);
+        setWindowIcon(QIcon(GlobalValues::iconPath()));
+        setWindowTitle(tr("Hot Keys"));
 
-    QRect position = frameGeometry();
-    QScreen* screen = QGuiAppCurrentScreen().currentScreen();
-    position.moveCenter(screen->availableGeometry().center());
-    move(position.topLeft());
+        QRect position = frameGeometry();
+        QScreen* screen = QGuiAppCurrentScreen().currentScreen();
+        position.moveCenter(screen->availableGeometry().center());
+        move(position.topLeft());
+    }
 
     m_layout = new QVBoxLayout(this);
-    m_layout->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+    m_layout->setContentsMargins(0, 0, 0, 0);
+    m_layout->setSpacing(12);
 
 #if defined(Q_OS_WIN)
     checkPrintScreenForcesSnipping();
@@ -52,94 +112,117 @@ ShortcutsWidget::ShortcutsWidget(QWidget* parent)
     initMsScreenclipCheckbox();
 #endif
 
-    show();
+    if (isWindow()) {
+        show();
+    }
 }
 
 void ShortcutsWidget::initInfoTable()
 {
     m_table = new QTableWidget(this);
+    m_table->setObjectName(QStringLiteral("settingsShortcuts"));
     m_table->setToolTip(tr("Available shortcuts in the screen capture mode."));
-
-    m_layout->addWidget(m_table);
+    m_layout->addWidget(m_table, 1);
 
     m_table->setColumnCount(2);
-    m_table->setSelectionMode(QAbstractItemView::NoSelection);
-    m_table->setFocusPolicy(Qt::NoFocus);
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->setAlternatingRowColors(true);
+    m_table->setIconSize(QSize(16, 16));
+    m_table->setShowGrid(false);
+    m_table->setWordWrap(false);
     m_table->verticalHeader()->hide();
+    m_table->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    m_table->verticalHeader()->setDefaultSectionSize(
+      qMax(29, m_table->fontMetrics().height() + 12));
+    m_table->setItemDelegateForColumn(shortcutColumn,
+                                      new ShortcutKeyDelegate(m_table));
+    m_table->setHorizontalHeaderLabels({ tr("Action"), tr("Shortcut") });
+    auto* header = m_table->horizontalHeader();
+    header->setMinimumSectionSize(0);
+    m_table->horizontalHeaderItem(0)->setTextAlignment(Qt::AlignLeft |
+                                                       Qt::AlignVCenter);
+    header->setSectionResizeMode(0, QHeaderView::Stretch);
+    header->setSectionResizeMode(shortcutColumn, QHeaderView::Fixed);
+    header->resizeSection(shortcutColumn,
+                          qMax(156,
+                               m_table->fontMetrics().horizontalAdvance(
+                                 QStringLiteral("Ctrl+Shift+Backspace")) +
+                                 30));
 
-    // header creation
-    QStringList names;
-    names << tr("Description") << tr("Key");
-    m_table->setHorizontalHeaderLabels(names);
     connect(m_table,
             &QTableWidget::cellClicked,
             this,
             &ShortcutsWidget::onShortcutCellClicked);
-
-    // populate with dynamic data
+    for (const auto key : { Qt::Key_Return, Qt::Key_Enter, Qt::Key_Space }) {
+        auto* activate = new QShortcut(QKeySequence(key), m_table);
+        activate->setContext(Qt::WidgetShortcut);
+        connect(activate, &QShortcut::activated, this, [this] {
+            onShortcutCellClicked(m_table->currentRow(), shortcutColumn);
+        });
+    }
     populateInfoTable();
-
-    // adjust size
-    m_table->horizontalHeader()->setMinimumSectionSize(200);
-    m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_table->horizontalHeader()->setSizePolicy(QSizePolicy::Expanding,
-                                               QSizePolicy::Expanding);
-    m_table->resizeColumnsToContents();
-    m_table->resizeRowsToContents();
 }
 
 void ShortcutsWidget::populateInfoTable()
 {
+    const int row = m_table->currentRow();
+    const int column = m_table->currentColumn();
+    const int scroll = m_table->verticalScrollBar()->value();
+    const auto previous = std::move(m_shortcuts);
     loadShortcuts();
+    if (m_shortcuts == previous) {
+        return;
+    }
     m_table->setRowCount(m_shortcuts.size());
 
-    // add content
+    const auto toolTypes = QMetaEnum::fromType<CaptureTool::Type>();
+    const auto buttonTypes = CaptureToolButton::getIterableButtonTypes();
+    ToolFactory factory;
     for (int i = 0; i < m_shortcuts.size(); ++i) {
-        const auto current_shortcut = m_shortcuts.at(i);
-        const auto identifier = current_shortcut.at(0);
-        const auto description = current_shortcut.at(1);
-        const auto key_sequence = current_shortcut.at(2);
-        m_table->setItem(i, 0, new QTableWidgetItem(description));
-
+        const auto& shortcut = m_shortcuts.at(i);
+        const bool editable = !shortcut.at(0).isEmpty();
+        const auto& description = shortcut.at(1);
+        auto key = shortcut.at(2);
+        const bool isBound = !key.isEmpty();
 #if defined(Q_OS_MACOS)
-        auto* item = new QTableWidgetItem(nativeOSHotKeyText(key_sequence));
-#else
-        QTableWidgetItem* item = new QTableWidgetItem(key_sequence);
+        key = nativeOSHotKeyText(key);
 #endif
-        item->setTextAlignment(Qt::AlignCenter);
-        m_table->setItem(i, 1, item);
-
-        if (identifier.isEmpty()) {
-            QFont font;
-            font.setBold(true);
-            item->setFont(font);
-            item->setFlags(item->flags() ^ Qt::ItemIsEnabled);
-            m_table->item(i, 1)->setFont(font);
+        auto* name = new QTableWidgetItem(description);
+        name->setToolTip(description);
+        const auto toolType = static_cast<CaptureTool::Type>(
+          toolTypes.keyToValue(shortcut.at(0).toLatin1().constData()));
+        if (buttonTypes.contains(toolType)) {
+            const std::unique_ptr<CaptureTool> tool(
+              factory.CreateTool(toolType));
+            name->setIcon(tool->icon(Qt::white, false));
         }
+        m_table->setItem(i, 0, name);
+        auto* keycap = new QTableWidgetItem(isBound ? key : tr("Unassigned"));
+        keycap->setData(canEditRole, editable);
+        keycap->setData(isBoundRole, isBound);
+        keycap->setToolTip(editable ? tr("Click to edit shortcut")
+                                    : tr("Read-only"));
+        m_table->setItem(i, shortcutColumn, keycap);
     }
-
-    // Read-only table items
-    for (int x = 0; x < m_table->rowCount(); ++x) {
-        for (int y = 0; y < m_table->columnCount(); ++y) {
-            QTableWidgetItem* item = m_table->item(x, y);
-            item->setFlags(item->flags() ^ Qt::ItemIsEditable);
-        }
+    if (row >= 0 && row < m_table->rowCount()) {
+        m_table->setCurrentCell(row, column);
     }
+    m_table->verticalScrollBar()->setValue(scroll);
 }
 
 void ShortcutsWidget::onShortcutCellClicked(int row, int col)
 {
-    if (col == 1) {
-        // Ignore non-changable shortcuts
-        if (Qt::ItemIsEnabled !=
-            (Qt::ItemIsEnabled & m_table->item(row, col)->flags())) {
+    if (col == shortcutColumn && row >= 0) {
+        if (!m_table->item(row, col)->data(canEditRole).toBool()) {
             return;
         }
 
         QString shortcutName = m_shortcuts.at(row).at(0);
-        auto* setShortcutDialog = new SetShortcutDialog(nullptr, shortcutName);
-        if (0 != setShortcutDialog->exec()) {
-            QKeySequence shortcutValue = setShortcutDialog->shortcut();
+        SetShortcutDialog setShortcutDialog(this, shortcutName);
+        if (setShortcutDialog.exec() != QDialog::Rejected) {
+            QKeySequence shortcutValue = setShortcutDialog.shortcut();
 
             // set no shortcut is Backspace
 #if defined(Q_OS_MACOS)
@@ -153,9 +236,14 @@ void ShortcutsWidget::onShortcutCellClicked(int row, int col)
 #endif
             if (m_config.setShortcut(shortcutName, shortcutValue.toString())) {
                 populateInfoTable();
+            } else {
+                QMessageBox::warning(
+                  this,
+                  tr("Set Shortcut"),
+                  tr("Could not save this shortcut. It may already be assigned "
+                     "or reserved."));
             }
         }
-        delete setShortcutDialog;
     }
 }
 
@@ -230,10 +318,10 @@ void ShortcutsWidget::loadShortcuts()
     // possibly it will be solved in the QHotKey library later. So it is
     // disabled for now.
 #endif
-    m_shortcuts << (QStringList()
-                    << "" << QObject::tr("Show color picker") << "Right Click");
+    m_shortcuts << (QStringList() << "" << QObject::tr("Show color picker")
+                                  << tr("Right Click"));
     m_shortcuts << (QStringList() << "" << QObject::tr("Change the tool's size")
-                                  << "Mouse Wheel");
+                                  << tr("Mouse Wheel"));
 }
 
 void ShortcutsWidget::appendShortcut(const QString& shortcutName,

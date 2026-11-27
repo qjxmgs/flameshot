@@ -20,6 +20,7 @@ class ColorPickerEditor : public QWidget
     Q_OBJECT
 public:
     explicit ColorPickerEditor(QWidget* parent = nullptr);
+    void updateComponents();
 
 private slots:
     void onAddPreset();
@@ -44,6 +45,7 @@ private:
     QPushButton* m_addPresetButton;
 
     QColor m_color;
+    QColor m_previewUiColor;
     int m_selectedIndex;
     QVector<QColor> m_colorList;
     ConfigHandler m_config;

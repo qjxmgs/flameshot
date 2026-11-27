@@ -4,76 +4,81 @@
 #include "strftimechooserwidget.h"
 
 #include <QGridLayout>
-#include <QMap>
+#include <QGroupBox>
 #include <QPushButton>
+#include <QVBoxLayout>
+
+namespace {
+struct FormatToken
+{
+    const char* code;
+    const char* label;
+};
+
+const FormatToken dateTokens[] = {
+    { "%Y", QT_TR_NOOP("Year (2000)") },
+    { "%y", QT_TR_NOOP("Year (00-99)") },
+    { "%C", QT_TR_NOOP("Century (00-99)") },
+    { "%m", QT_TR_NOOP("Month (01-12)") },
+    { "%d", QT_TR_NOOP("Day (01-31)") },
+    { "%e", QT_TR_NOOP("Day of Month (1-31)") },
+    { "%j", QT_TR_NOOP("Day (001-366)") },
+    { "%u", QT_TR_NOOP("Week Day (1-7)") },
+    { "%V", QT_TR_NOOP("Week (01-53)") },
+    { "%F", QT_TR_NOOP("Full Date (%Y-%m-%d)") },
+    { "%d-%m-%Y", QT_TR_NOOP("Full Date (%d-%m-%Y)") },
+#ifndef Q_OS_WIN
+    { "%b", QT_TR_NOOP("Month Name (jan)") },
+    { "%B", QT_TR_NOOP("Month Name (january)") },
+    { "%a", QT_TR_NOOP("Day Name (mon)") },
+    { "%A", QT_TR_NOOP("Day Name (monday)") },
+    { "%D", QT_TR_NOOP("Full Date (%m/%d/%y)") },
+#endif
+};
+
+const FormatToken timeTokens[] = {
+    { "%H", QT_TR_NOOP("Hour (00-23)") },
+    { "%I", QT_TR_NOOP("Hour (01-12)") },
+    { "%M", QT_TR_NOOP("Minute (00-59)") },
+    { "%S", QT_TR_NOOP("Second (00-59)") },
+#ifndef Q_OS_WIN
+    { "%T", QT_TR_NOOP("Time (%H-%M-%S)") },
+    { "%R", QT_TR_NOOP("Time (%H-%M)") },
+#endif
+};
+}
 
 StrftimeChooserWidget::StrftimeChooserWidget(QWidget* parent)
   : QWidget(parent)
 {
-    const quint8 MAXCOLUMNS = 2;
-    auto* layout = new QGridLayout(this);
-    quint8 row = 0;
-    quint8 col = 0;
-    QMapIterator<QString, QString> iterator(m_buttonData);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
 
-    while (iterator.hasNext()) {
-        iterator.next();
-
-        QString variable = iterator.value();
-        auto* button = new QPushButton(this);
-        button->setText(tr(iterator.key().toStdString().data()));
-        button->setToolTip(variable);
-        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        button->setMinimumHeight(25);
-        layout->addWidget(button, row, col);
-        connect(button, &QPushButton::clicked, this, [variable, this]() {
-            emit variableEmitted(variable);
-        });
-
-        col++;
-        if (col >= MAXCOLUMNS) {
-            row++;
-            col = 0;
+    const auto addGroup = [this, layout](const QString& title,
+                                         const auto& tokens) {
+        auto* group = new QGroupBox(title, this);
+        auto* grid = new QGridLayout(group);
+        constexpr int columns = 3;
+        int index = 0;
+        for (const auto& token : tokens) {
+            const auto code = QString::fromLatin1(token.code);
+            const auto description = tr(token.label);
+            const auto shortLabel =
+              description.section(QStringLiteral(" ("), 0, 0);
+            auto* button = new QPushButton(
+              QStringLiteral("%1  %2").arg(code, shortLabel), group);
+            button->setToolTip(description);
+            button->setAccessibleName(
+              QStringLiteral("%1 %2").arg(code, description));
+            grid->addWidget(button, index / columns, index % columns);
+            connect(button, &QPushButton::clicked, this, [this, code] {
+                emit variableEmitted(code);
+            });
+            ++index;
         }
-    }
-
-    setLayout(layout);
+        layout->addWidget(group);
+    };
+    addGroup(tr("Date"), dateTokens);
+    addGroup(tr("Time"), timeTokens);
 }
-
-QMap<QString, QString> StrftimeChooserWidget::m_buttonData{
-    { QT_TR_NOOP("Century (00-99)"), "%C" },
-    { QT_TR_NOOP("Year (00-99)"), "%y" },
-    { QT_TR_NOOP("Year (2000)"), "%Y" },
-#ifndef Q_OS_WIN
-    // TODO - fix localized names on windows (ex. Cyrillic)
-    { QT_TR_NOOP("Month Name (jan)"), "%b" },
-    { QT_TR_NOOP("Month Name (january)"), "%B" },
-#endif
-    { QT_TR_NOOP("Month (01-12)"), "%m" },
-    { QT_TR_NOOP("Week Day (1-7)"), "%u" },
-    { QT_TR_NOOP("Week (01-53)"), "%V" },
-#ifndef Q_OS_WIN
-    // TODO - fix localized names on windows (ex. Cyrillic)
-    { QT_TR_NOOP("Day Name (mon)"), "%a" },
-    { QT_TR_NOOP("Day Name (monday)"), "%A" },
-#endif
-    { QT_TR_NOOP("Day (01-31)"), "%d" },
-    { QT_TR_NOOP("Day of Month (1-31)"), "%e" },
-    { QT_TR_NOOP("Day (001-366)"), "%j" },
-#ifndef Q_OS_WIN
-    // TODO - fix localized names on windows (ex. Cyrillic)
-    { QT_TR_NOOP("Time (%H-%M-%S)"), "%T" },
-    { QT_TR_NOOP("Time (%H-%M)"), "%R" },
-#endif
-    { QT_TR_NOOP("Hour (00-23)"), "%H" },
-    { QT_TR_NOOP("Hour (01-12)"), "%I" },
-    { QT_TR_NOOP("Minute (00-59)"), "%M" },
-    { QT_TR_NOOP("Second (00-59)"), "%S" },
-#ifndef Q_OS_WIN
-    // TODO - fix localized names on windows (ex. Cyrillic)
-    { QT_TR_NOOP("Full Date (%m/%d/%y)"), "%D" },
-#endif
-    { QT_TR_NOOP("Full Date (%Y-%m-%d)"), "%F" },
-    { QT_TR_NOOP("Full Date (%d-%m-%Y)"), "%d-%m-%Y" },
-
-};

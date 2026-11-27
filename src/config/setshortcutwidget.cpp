@@ -11,7 +11,7 @@
 #include <QPixmap>
 #include <QTimer>
 
-SetShortcutDialog::SetShortcutDialog(QDialog* parent,
+SetShortcutDialog::SetShortcutDialog(QWidget* parent,
                                      const QString& shortcutName)
   : QDialog(parent)
 {
@@ -95,6 +95,7 @@ void SetShortcutDialog::keyReleaseEvent(QKeyEvent* event)
 {
     if (m_ks == QKeySequence(Qt::Key_Escape)) {
         reject();
+        return;
     }
     accept();
 }

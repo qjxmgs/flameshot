@@ -8,18 +8,93 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGroupBox>
 #include <QImageWriter>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPushButton>
-#include <QSettings>
+#include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QStringDecoder>
 #include <QVBoxLayout>
+
+namespace {
+class SettingsToggle : public QCheckBox
+{
+public:
+    SettingsToggle(const QString& text, QWidget* parent)
+      : QCheckBox(text, parent)
+    {
+        auto policy = sizePolicy();
+        policy.setHorizontalPolicy(QSizePolicy::Expanding);
+        policy.setHeightForWidth(true);
+        setSizePolicy(policy);
+    }
+
+    QSize sizeHint() const override
+    {
+        const int width =
+          qMin(410, fontMetrics().horizontalAdvance(text()) + 62);
+        return QSize(width, heightForWidth(width));
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return QSize(165, qMax(29, fontMetrics().height() + 8));
+    }
+
+    int heightForWidth(int width) const override
+    {
+        const auto bounds = fontMetrics().boundingRect(
+          QRect(0, 0, qMax(1, width - 57), 0), Qt::TextWordWrap, text());
+        return qMax(29, bounds.height() + 8);
+    }
+
+protected:
+    bool hitButton(const QPoint& pos) const override
+    {
+        return rect().contains(pos);
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const auto area = rect().adjusted(1, 1, -1, -1);
+        if (underMouse() || hasFocus()) {
+            painter.setPen(hasFocus() ? QPen(QColor("#8fb8ef")) : Qt::NoPen);
+            painter.setBrush(QColor("#edf5ff"));
+            painter.drawRoundedRect(area, 5, 5);
+        }
+
+        const auto label = QRect(8, 0, width() - 57, height());
+        painter.setPen(palette().color(QPalette::WindowText));
+        painter.drawText(
+          label, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, text());
+
+        const auto track = QRectF(width() - 44, (height() - 18) / 2.0, 35, 18);
+        QColor trackColor = isChecked() ? QColor("#2166cf") : QColor("#899ab1");
+        if (isDown() || !isEnabled()) {
+            trackColor = trackColor.lighter(125);
+        }
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(trackColor);
+        painter.drawRoundedRect(track, 9, 9);
+        const auto knob =
+          QRectF(isChecked() ? track.right() - 15 : track.left() + 3,
+                 track.top() + 3,
+                 12,
+                 12);
+        painter.setBrush(Qt::white);
+        painter.drawEllipse(knob);
+    }
+};
+}
 
 GeneralConf::GeneralConf(QWidget* parent)
   : QWidget(parent)
@@ -27,21 +102,25 @@ GeneralConf::GeneralConf(QWidget* parent)
   , m_undoLimit(nullptr)
 {
     m_layout = new QVBoxLayout(this);
-    m_layout->setAlignment(Qt::AlignTop);
-
-    // Scroll area adapts the size of the content on small screens.
-    // It must be initialized before the checkboxes.
+    m_layout->setContentsMargins(0, 0, 0, 0);
+    m_layout->setSpacing(10);
     initScrollArea();
 
+    m_sectionLayout = addSection(tr("Startup and notifications"));
     initAutostart();
-    initAutoCloseIdleDaemon();
     initShowTrayIcon();
     initShowDesktopNotification();
-    initShowAbortNotification();
 #if !defined(DISABLE_UPDATE_CHECKER)
     initCheckForUpdates();
 #endif
+    initAutoCloseIdleDaemon();
+    initShowAbortNotification();
     initShowStartupLaunchMessage();
+
+    initSaveSettings();
+    initShowSelectionGeometry();
+
+    m_sectionLayout = addSection(tr("Capture behavior"));
     initShowQuitPrompt();
     initAllowMultipleGuiInstances();
     initSaveLastRegion();
@@ -52,7 +131,6 @@ GeneralConf::GeneralConf(QWidget* parent)
     initSaveAfterCopy();
     initCopyPathAfterSave();
     initAntialiasingPinZoom();
-    initUndoLimit();
     initInsecurePixelate();
 #if !defined(Q_OS_MACOS)
     initCaptureActiveMonitor();
@@ -63,29 +141,36 @@ GeneralConf::GeneralConf(QWidget* parent)
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
     initUseX11LegacyScreenshot();
 #endif
+    initPredefinedColorPaletteLarge();
+    initShowMagnifier();
+    initSquareMagnifier();
+    initJpegQuality();
+    initReverseArrow();
+    initDrawCircleCounterOutline();
 #ifdef ENABLE_IMGUR
+    m_sectionLayout = addSection(tr("Uploads"));
     initCopyAndCloseAfterUpload();
     initUploadWithoutConfirmation();
     initHistoryConfirmationToDelete();
     initUploadHistoryMax();
     initUploadClientSecret();
 #endif
-    initPredefinedColorPaletteLarge();
-    initShowSelectionGeometry();
-
-    m_layout->addStretch();
-
-    initShowMagnifier();
-    initSquareMagnifier();
-    initJpegQuality();
-    initReverseArrow();
-    initDrawCircleCounterOutline();
-    // this has to be at the end
+    m_scrollAreaLayout->addStretch();
     initConfigButtons();
     updateComponents();
 }
 
-void GeneralConf::_updateComponents(bool allowEmptySavePath)
+QVBoxLayout* GeneralConf::addSection(const QString& title)
+{
+    auto* box = new QGroupBox(title);
+    auto* layout = new QVBoxLayout(box);
+    layout->setContentsMargins(9, 8, 9, 9);
+    layout->setSpacing(2);
+    m_scrollAreaLayout->addWidget(box);
+    return layout;
+}
+
+void GeneralConf::updateComponents()
 {
     ConfigHandler config;
     m_helpMessage->setChecked(config.showHelp());
@@ -104,6 +189,7 @@ void GeneralConf::_updateComponents(bool allowEmptySavePath)
     m_historyConfirmationToDelete->setChecked(
       config.historyConfirmationToDelete());
 
+    const QSignalBlocker blockUploadHistory(m_uploadHistoryMax);
     m_uploadHistoryMax->setValue(config.uploadHistoryMax());
 #endif
 #if !defined(DISABLE_UPDATE_CHECKER)
@@ -121,11 +207,25 @@ void GeneralConf::_updateComponents(bool allowEmptySavePath)
     m_showStartupLaunchMessage->setChecked(config.showStartupLaunchMessage());
     m_showQuitPrompt->setChecked(config.showQuitPrompt());
     m_screenshotPathFixedCheck->setChecked(config.savePathFixed());
+    const QSignalBlocker blockUndo(m_undoLimit);
+    const QSignalBlocker blockFormat(m_setSaveAsFileExtension);
+    const QSignalBlocker blockGeometry(m_selectGeometryLocation);
+    const QSignalBlocker blockTimeout(m_xywhTimeout);
+    const QSignalBlocker blockQuality(m_jpegQuality);
     m_undoLimit->setValue(config.undoLimit());
+    m_setSaveAsFileExtension->setCurrentIndex(
+      m_setSaveAsFileExtension->findText(config.saveAsFileExtension()));
+    m_selectGeometryLocation->setCurrentIndex(
+      m_selectGeometryLocation->findData(
+        config.value("showSelectionGeometry")));
+    m_xywhTimeout->setValue(
+      config.value("showSelectionGeometryHideTime").toInt());
+    m_jpegQuality->setValue(config.value("jpegQuality").toInt());
+    m_insecurePixelate->setChecked(config.insecurePixelate());
 
-    if (allowEmptySavePath || !config.savePath().isEmpty()) {
-        m_savePath->setText(config.savePath());
-    }
+    const auto savePath = config.savePath();
+    m_savePath->setText(savePath);
+    m_savePath->setToolTip(savePath);
 
     m_showTray->setChecked(!config.disabledTrayIcon());
 
@@ -138,11 +238,6 @@ void GeneralConf::_updateComponents(bool allowEmptySavePath)
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
     m_useX11LegacyScreenshot->setChecked(config.useX11LegacyScreenshot());
 #endif
-}
-
-void GeneralConf::updateComponents()
-{
-    _updateComponents(false);
 }
 
 void GeneralConf::saveLastRegion(bool checked)
@@ -219,12 +314,13 @@ void GeneralConf::importConfiguration()
 
 void GeneralConf::exportFileConfiguration()
 {
-    QString defaultFileName = QSettings().fileName();
+    const QString defaultFileName = ConfigHandler().configFilePath();
     QString fileName =
       QFileDialog::getSaveFileName(this, tr("Save File"), defaultFileName);
 
     // Cancel button or target same as source
-    if (fileName.isNull() || fileName == defaultFileName) {
+    if (fileName.isEmpty() ||
+        QFileInfo(fileName) == QFileInfo(defaultFileName)) {
         return;
     }
 
@@ -247,38 +343,34 @@ void GeneralConf::resetConfiguration()
       tr("Are you sure you want to reset the configuration?"),
       QMessageBox::Yes | QMessageBox::No);
     if (reply == QMessageBox::Yes) {
-        m_savePath->setText(
-          QStandardPaths::writableLocation(QStandardPaths::PicturesLocation));
         ConfigHandler().setDefaultSettings();
-        _updateComponents(true);
+        updateComponents();
     }
 }
 
 void GeneralConf::initScrollArea()
 {
-    m_scrollArea = new QScrollArea(this);
-    m_layout->addWidget(m_scrollArea);
+    auto* scrollArea = new QScrollArea(this);
+    m_layout->addWidget(scrollArea, 1);
 
-    auto* content = new QWidget(m_scrollArea);
-    m_scrollArea->setWidget(content);
-    m_scrollArea->setWidgetResizable(true);
-    m_scrollArea->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Maximum);
-    m_scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-
-    content->setObjectName("content");
-    m_scrollArea->setObjectName("scrollArea");
-    m_scrollArea->setStyleSheet(
-      "#content, #scrollArea { background: transparent; border: 0px; }");
+    scrollArea->viewport()->setObjectName(QStringLiteral("settingsViewport"));
+    auto* content = new QWidget(scrollArea);
+    content->setObjectName(QStringLiteral("settingsScrollContent"));
+    scrollArea->setWidget(content);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollArea->setObjectName(QStringLiteral("settingsScroll"));
     m_scrollAreaLayout = new QVBoxLayout(content);
-    m_scrollAreaLayout->setContentsMargins(0, 0, 20, 0);
+    m_scrollAreaLayout->setContentsMargins(0, 0, 8, 0);
+    m_scrollAreaLayout->setSpacing(6);
 }
 
 void GeneralConf::initShowHelp()
 {
-    m_helpMessage = new QCheckBox(tr("Show help message"), this);
+    m_helpMessage = new SettingsToggle(tr("Show help message"), this);
     m_helpMessage->setToolTip(tr("Show the help message at the beginning "
                                  "in the capture mode"));
-    m_scrollAreaLayout->addWidget(m_helpMessage);
+    m_sectionLayout->addWidget(m_helpMessage);
 
     connect(
       m_helpMessage, &QCheckBox::clicked, this, &GeneralConf::showHelpChanged);
@@ -286,11 +378,12 @@ void GeneralConf::initShowHelp()
 
 void GeneralConf::initSaveLastRegion()
 {
-    m_saveLastRegion = new QCheckBox(tr("Use last region for GUI mode"), this);
+    m_saveLastRegion =
+      new SettingsToggle(tr("Use last region for GUI mode"), this);
     m_saveLastRegion->setToolTip(
       tr("Use the last region as the default selection for the next screenshot "
          "in GUI mode"));
-    m_scrollAreaLayout->addWidget(m_saveLastRegion);
+    m_sectionLayout->addWidget(m_saveLastRegion);
 
     connect(m_saveLastRegion,
             &QCheckBox::clicked,
@@ -300,10 +393,11 @@ void GeneralConf::initSaveLastRegion()
 
 void GeneralConf::initShowSidePanelButton()
 {
-    m_sidePanelButton = new QCheckBox(tr("Show the side panel button"), this);
+    m_sidePanelButton =
+      new SettingsToggle(tr("Show the side panel button"), this);
     m_sidePanelButton->setToolTip(
       tr("Show the side panel toggle button in the capture mode"));
-    m_scrollAreaLayout->addWidget(m_sidePanelButton);
+    m_sectionLayout->addWidget(m_sidePanelButton);
 
     connect(m_sidePanelButton,
             &QCheckBox::clicked,
@@ -313,9 +407,10 @@ void GeneralConf::initShowSidePanelButton()
 
 void GeneralConf::initShowDesktopNotification()
 {
-    m_sysNotifications = new QCheckBox(tr("Show desktop notifications"), this);
+    m_sysNotifications =
+      new SettingsToggle(tr("Show desktop notifications"), this);
     m_sysNotifications->setToolTip(tr("Enable desktop notifications"));
-    m_scrollAreaLayout->addWidget(m_sysNotifications);
+    m_sectionLayout->addWidget(m_sysNotifications);
 
     connect(m_sysNotifications,
             &QCheckBox::clicked,
@@ -325,9 +420,10 @@ void GeneralConf::initShowDesktopNotification()
 
 void GeneralConf::initShowAbortNotification()
 {
-    m_abortNotifications = new QCheckBox(tr("Show abort notifications"), this);
+    m_abortNotifications =
+      new SettingsToggle(tr("Show abort notifications"), this);
     m_abortNotifications->setToolTip(tr("Enable abort notifications"));
-    m_scrollAreaLayout->addWidget(m_abortNotifications);
+    m_sectionLayout->addWidget(m_abortNotifications);
 
     connect(m_abortNotifications,
             &QCheckBox::clicked,
@@ -337,9 +433,9 @@ void GeneralConf::initShowAbortNotification()
 
 void GeneralConf::initShowTrayIcon()
 {
-    m_showTray = new QCheckBox(tr("Show tray icon"), this);
+    m_showTray = new SettingsToggle(tr("Show tray icon"), this);
     m_showTray->setToolTip(tr("Show icon in the system tray"));
-    m_scrollAreaLayout->addWidget(m_showTray);
+    m_sectionLayout->addWidget(m_showTray);
 
     connect(m_showTray, &QCheckBox::clicked, this, [](bool checked) {
         ConfigHandler().setDisabledTrayIcon(!checked);
@@ -348,12 +444,12 @@ void GeneralConf::initShowTrayIcon()
 
 void GeneralConf::initHistoryConfirmationToDelete()
 {
-    m_historyConfirmationToDelete = new QCheckBox(
+    m_historyConfirmationToDelete = new SettingsToggle(
       tr("Confirmation required to delete screenshot from the latest uploads"),
       this);
     m_historyConfirmationToDelete->setToolTip(
       tr("Ask for confirmation to delete screenshot from the latest uploads"));
-    m_scrollAreaLayout->addWidget(m_historyConfirmationToDelete);
+    m_sectionLayout->addWidget(m_historyConfirmationToDelete);
 
     connect(m_historyConfirmationToDelete,
             &QCheckBox::clicked,
@@ -394,9 +490,10 @@ void GeneralConf::initConfigButtons()
 #if !defined(DISABLE_UPDATE_CHECKER)
 void GeneralConf::initCheckForUpdates()
 {
-    m_checkForUpdates = new QCheckBox(tr("Automatic check for updates"), this);
+    m_checkForUpdates =
+      new SettingsToggle(tr("Automatic check for updates"), this);
     m_checkForUpdates->setToolTip(tr("Check for updates automatically"));
-    m_scrollAreaLayout->addWidget(m_checkForUpdates);
+    m_sectionLayout->addWidget(m_checkForUpdates);
 
     connect(m_checkForUpdates,
             &QCheckBox::clicked,
@@ -407,11 +504,11 @@ void GeneralConf::initCheckForUpdates()
 
 void GeneralConf::initAllowMultipleGuiInstances()
 {
-    m_allowMultipleGuiInstances = new QCheckBox(
+    m_allowMultipleGuiInstances = new SettingsToggle(
       tr("Allow multiple flameshot GUI instances simultaneously"), this);
     m_allowMultipleGuiInstances->setToolTip(tr(
       "This allows you to take screenshots of Flameshot itself for example"));
-    m_scrollAreaLayout->addWidget(m_allowMultipleGuiInstances);
+    m_sectionLayout->addWidget(m_allowMultipleGuiInstances);
     connect(m_allowMultipleGuiInstances,
             &QCheckBox::clicked,
             this,
@@ -421,10 +518,10 @@ void GeneralConf::initAllowMultipleGuiInstances()
 void GeneralConf::initAutoCloseIdleDaemon()
 {
     m_autoCloseIdleDaemon =
-      new QCheckBox(tr("Close flameshot when idle"), this);
+      new SettingsToggle(tr("Close flameshot when idle"), this);
     m_autoCloseIdleDaemon->setToolTip(tr(
       "Automatically close daemon (background process) when it is not needed"));
-    m_scrollAreaLayout->addWidget(m_autoCloseIdleDaemon);
+    m_sectionLayout->addWidget(m_autoCloseIdleDaemon);
     connect(m_autoCloseIdleDaemon,
             &QCheckBox::clicked,
             this,
@@ -433,10 +530,11 @@ void GeneralConf::initAutoCloseIdleDaemon()
 
 void GeneralConf::initAutostart()
 {
-    m_autostart = new QCheckBox(tr("Launch in background at startup"), this);
+    m_autostart =
+      new SettingsToggle(tr("Launch in background at startup"), this);
     m_autostart->setToolTip(tr(
       "Launch Flameshot daemon (background process) when computer is booted"));
-    m_scrollAreaLayout->addWidget(m_autostart);
+    m_sectionLayout->addWidget(m_autostart);
 
     connect(
       m_autostart, &QCheckBox::clicked, this, &GeneralConf::autostartChanged);
@@ -445,12 +543,12 @@ void GeneralConf::initAutostart()
 void GeneralConf::initShowStartupLaunchMessage()
 {
     m_showStartupLaunchMessage =
-      new QCheckBox(tr("Show welcome message on launch"), this);
+      new SettingsToggle(tr("Show welcome message on launch"), this);
     ConfigHandler config;
     m_showStartupLaunchMessage->setToolTip(
       tr("Show the welcome message box in the middle of the screen while "
          "taking a screenshot"));
-    m_scrollAreaLayout->addWidget(m_showStartupLaunchMessage);
+    m_sectionLayout->addWidget(m_showStartupLaunchMessage);
 
     connect(m_showStartupLaunchMessage, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setShowStartupLaunchMessage(checked);
@@ -459,11 +557,11 @@ void GeneralConf::initShowStartupLaunchMessage()
 
 void GeneralConf::initShowQuitPrompt()
 {
-    m_showQuitPrompt = new QCheckBox(tr("Ask before quit capture"), this);
+    m_showQuitPrompt = new SettingsToggle(tr("Ask before quit capture"), this);
     ConfigHandler config;
     m_showQuitPrompt->setToolTip(
       tr("Show the confirmation prompt before ESC quit"));
-    m_scrollAreaLayout->addWidget(m_showQuitPrompt);
+    m_sectionLayout->addWidget(m_showQuitPrompt);
 
     connect(m_showQuitPrompt, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setShowQuitPrompt(checked);
@@ -473,10 +571,10 @@ void GeneralConf::initShowQuitPrompt()
 void GeneralConf::initPredefinedColorPaletteLarge()
 {
     m_predefinedColorPaletteLarge =
-      new QCheckBox(tr("Use large predefined color palette"), this);
+      new SettingsToggle(tr("Use large predefined color palette"), this);
     m_predefinedColorPaletteLarge->setToolTip(
       tr("Use a large predefined color palette"));
-    m_scrollAreaLayout->addWidget(m_predefinedColorPaletteLarge);
+    m_sectionLayout->addWidget(m_predefinedColorPaletteLarge);
 
     connect(
       m_predefinedColorPaletteLarge, &QCheckBox::clicked, [](bool checked) {
@@ -485,10 +583,10 @@ void GeneralConf::initPredefinedColorPaletteLarge()
 }
 void GeneralConf::initCopyOnDoubleClick()
 {
-    m_copyOnDoubleClick = new QCheckBox(tr("Copy on double click"), this);
+    m_copyOnDoubleClick = new SettingsToggle(tr("Copy on double click"), this);
     m_copyOnDoubleClick->setToolTip(
       tr("Enable Copy to clipboard on Double Click"));
-    m_scrollAreaLayout->addWidget(m_copyOnDoubleClick);
+    m_sectionLayout->addWidget(m_copyOnDoubleClick);
 
     connect(m_copyOnDoubleClick, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setCopyOnDoubleClick(checked);
@@ -497,10 +595,11 @@ void GeneralConf::initCopyOnDoubleClick()
 
 void GeneralConf::initCopyAndCloseAfterUpload()
 {
-    m_copyURLAfterUpload = new QCheckBox(tr("Copy URL after upload"), this);
+    m_copyURLAfterUpload =
+      new SettingsToggle(tr("Copy URL after upload"), this);
     m_copyURLAfterUpload->setToolTip(
       tr("Copy URL after uploading was successful"));
-    m_scrollAreaLayout->addWidget(m_copyURLAfterUpload);
+    m_sectionLayout->addWidget(m_copyURLAfterUpload);
 
     connect(m_copyURLAfterUpload, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setCopyURLAfterUpload(checked);
@@ -509,30 +608,29 @@ void GeneralConf::initCopyAndCloseAfterUpload()
 
 void GeneralConf::initSaveAfterCopy()
 {
-    m_saveAfterCopy = new QCheckBox(tr("Save image after copy"), this);
+    m_saveAfterCopy = new SettingsToggle(tr("Save image after copy"), this);
     m_saveAfterCopy->setToolTip(
       tr("After copying the screenshot, save it to a file as well"));
-    m_scrollAreaLayout->addWidget(m_saveAfterCopy);
+    m_sectionLayout->addWidget(m_saveAfterCopy);
     connect(m_saveAfterCopy,
             &QCheckBox::clicked,
             this,
             &GeneralConf::saveAfterCopyChanged);
+}
 
-    auto* box = new QGroupBox(tr("Save Path"));
-    box->setFlat(true);
-    m_layout->addWidget(box);
-
-    auto* vboxLayout = new QVBoxLayout();
-    box->setLayout(vboxLayout);
-
+void GeneralConf::initSaveSettings()
+{
+    auto* vboxLayout = addSection(tr("Save settings"));
+    vboxLayout->setSpacing(7);
     auto* pathLayout = new QHBoxLayout();
 
     QString path = ConfigHandler().savePath();
     m_savePath = new QLineEdit(path, this);
-    m_savePath->setDisabled(true);
-    QString foreground = this->palette().windowText().color().name();
-    m_savePath->setStyleSheet(QStringLiteral("color: %1").arg(foreground));
-    pathLayout->addWidget(m_savePath);
+    m_savePath->setReadOnly(true);
+    auto* pathLabel = new QLabel(tr("Save Path"), this);
+    pathLabel->setBuddy(m_savePath);
+    pathLayout->addWidget(pathLabel);
+    pathLayout->addWidget(m_savePath, 1);
 
     m_changeSaveButton = new QPushButton(tr("Change..."), this);
     pathLayout->addWidget(m_changeSaveButton);
@@ -544,7 +642,7 @@ void GeneralConf::initSaveAfterCopy()
     m_screenshotPathFixedCheck =
       new QCheckBox(tr("Use fixed path for screenshots to save"), this);
     connect(m_screenshotPathFixedCheck,
-            &QCheckBox::toggled,
+            &QCheckBox::clicked,
             this,
             &GeneralConf::togglePathFixed);
 
@@ -572,8 +670,10 @@ void GeneralConf::initSaveAfterCopy()
             this,
             &GeneralConf::setSaveAsFileExtension);
 
+    extensionLayout->addStretch();
     extensionLayout->addWidget(m_setSaveAsFileExtension);
     vboxLayout->addLayout(extensionLayout);
+    initUndoLimit(vboxLayout);
 }
 
 void GeneralConf::historyConfirmationToDelete(bool checked)
@@ -583,13 +683,9 @@ void GeneralConf::historyConfirmationToDelete(bool checked)
 
 void GeneralConf::initUploadHistoryMax()
 {
-    auto* box = new QGroupBox(tr("Latest Uploads Max Size"));
-    box->setFlat(true);
-    m_layout->addWidget(box);
-
-    auto* vboxLayout = new QVBoxLayout();
-    box->setLayout(vboxLayout);
-
+    auto* row = new QHBoxLayout();
+    auto* label = new QLabel(tr("Latest Uploads Max Size"), this);
+    row->addWidget(label, 1);
     m_uploadHistoryMax = new QSpinBox(this);
     m_uploadHistoryMax->setMaximum(50);
     QString foreground = this->palette().windowText().color().name();
@@ -600,18 +696,16 @@ void GeneralConf::initUploadHistoryMax()
             static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this,
             &GeneralConf::uploadHistoryMaxChanged);
-    vboxLayout->addWidget(m_uploadHistoryMax);
+    label->setBuddy(m_uploadHistoryMax);
+    row->addWidget(m_uploadHistoryMax);
+    m_sectionLayout->addLayout(row);
 }
 
 void GeneralConf::initUploadClientSecret()
 {
-    auto* box = new QGroupBox(tr("Imgur Application Client ID"));
-    box->setFlat(true);
-    m_layout->addWidget(box);
-
-    auto* vboxLayout = new QVBoxLayout();
-    box->setLayout(vboxLayout);
-
+    auto* row = new QHBoxLayout();
+    auto* label = new QLabel(tr("Imgur Application Client ID"), this);
+    row->addWidget(label, 1);
     m_uploadClientKey = new QLineEdit(this);
     QString foreground = this->palette().windowText().color().name();
     m_uploadClientKey->setStyleSheet(
@@ -621,7 +715,9 @@ void GeneralConf::initUploadClientSecret()
             &QLineEdit::editingFinished,
             this,
             &GeneralConf::uploadClientKeyEdited);
-    vboxLayout->addWidget(m_uploadClientKey);
+    label->setBuddy(m_uploadClientKey);
+    row->addWidget(m_uploadClientKey);
+    m_sectionLayout->addLayout(row);
 }
 
 void GeneralConf::uploadClientKeyEdited()
@@ -634,15 +730,11 @@ void GeneralConf::uploadHistoryMaxChanged(int max)
     ConfigHandler().setUploadHistoryMax(max);
 }
 
-void GeneralConf::initUndoLimit()
+void GeneralConf::initUndoLimit(QVBoxLayout* layout)
 {
-    auto* box = new QGroupBox(tr("Undo limit"));
-    box->setFlat(true);
-    m_layout->addWidget(box);
-
-    auto* vboxLayout = new QVBoxLayout();
-    box->setLayout(vboxLayout);
-
+    auto* row = new QHBoxLayout();
+    auto* label = new QLabel(tr("Undo limit"), this);
+    row->addWidget(label, 1);
     m_undoLimit = new QSpinBox(this);
     m_undoLimit->setMinimum(1);
     m_undoLimit->setMaximum(999);
@@ -654,7 +746,9 @@ void GeneralConf::initUndoLimit()
             this,
             &GeneralConf::undoLimit);
 
-    vboxLayout->addWidget(m_undoLimit);
+    label->setBuddy(m_undoLimit);
+    row->addWidget(m_undoLimit);
+    layout->addLayout(row);
 }
 
 void GeneralConf::undoLimit(int limit)
@@ -664,8 +758,8 @@ void GeneralConf::undoLimit(int limit)
 
 void GeneralConf::initUseJpgForClipboard()
 {
-    m_useJpgForClipboard =
-      new QCheckBox(tr("Use JPG format for clipboard (PNG default)"), this);
+    m_useJpgForClipboard = new SettingsToggle(
+      tr("Use JPG format for clipboard (PNG default)"), this);
 
 #ifdef Q_OS_WIN
     ConfigHandler().setUseJpgForClipboard(false);
@@ -679,7 +773,7 @@ void GeneralConf::initUseJpgForClipboard()
             &GeneralConf::useJpgForClipboardChanged);
 #endif
 
-    m_scrollAreaLayout->addWidget(m_useJpgForClipboard);
+    m_sectionLayout->addWidget(m_useJpgForClipboard);
 }
 
 void GeneralConf::saveAfterCopyChanged(bool checked)
@@ -699,10 +793,11 @@ void GeneralConf::changeSavePath()
 
 void GeneralConf::initCopyPathAfterSave()
 {
-    m_copyPathAfterSave = new QCheckBox(tr("Copy file path after save"), this);
+    m_copyPathAfterSave =
+      new SettingsToggle(tr("Copy file path after save"), this);
     m_copyPathAfterSave->setToolTip(tr("Copy the file path to clipboard after "
                                        "the file is saved"));
-    m_scrollAreaLayout->addWidget(m_copyPathAfterSave);
+    m_sectionLayout->addWidget(m_copyPathAfterSave);
     connect(m_copyPathAfterSave, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setCopyPathAfterSave(checked);
     });
@@ -710,12 +805,12 @@ void GeneralConf::initCopyPathAfterSave()
 
 void GeneralConf::initAntialiasingPinZoom()
 {
-    m_antialiasingPinZoom =
-      new QCheckBox(tr("Anti-aliasing image when zoom the pinned image"), this);
+    m_antialiasingPinZoom = new SettingsToggle(
+      tr("Anti-aliasing image when zoom the pinned image"), this);
     m_antialiasingPinZoom->setToolTip(
       tr("After zooming the pinned image, should the image get smoothened or "
          "stay pixelated"));
-    m_scrollAreaLayout->addWidget(m_antialiasingPinZoom);
+    m_sectionLayout->addWidget(m_antialiasingPinZoom);
     connect(m_antialiasingPinZoom, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setAntialiasingPinZoom(checked);
     });
@@ -724,10 +819,10 @@ void GeneralConf::initAntialiasingPinZoom()
 void GeneralConf::initUploadWithoutConfirmation()
 {
     m_uploadWithoutConfirmation =
-      new QCheckBox(tr("Upload image without confirmation"), this);
+      new SettingsToggle(tr("Upload image without confirmation"), this);
     m_uploadWithoutConfirmation->setToolTip(
       tr("Upload image without confirmation"));
-    m_scrollAreaLayout->addWidget(m_uploadWithoutConfirmation);
+    m_sectionLayout->addWidget(m_uploadWithoutConfirmation);
     connect(m_uploadWithoutConfirmation, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setUploadWithoutConfirmation(checked);
     });
@@ -760,11 +855,11 @@ const QString GeneralConf::chooseFolder(const QString& pathDefault)
 
 void GeneralConf::initShowMagnifier()
 {
-    m_showMagnifier = new QCheckBox(tr("Show magnifier"), this);
+    m_showMagnifier = new SettingsToggle(tr("Show magnifier"), this);
     m_showMagnifier->setToolTip(tr("Enable a magnifier while selecting the "
                                    "screenshot area"));
 
-    m_scrollAreaLayout->addWidget(m_showMagnifier);
+    m_sectionLayout->addWidget(m_showMagnifier);
     connect(m_showMagnifier, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setShowMagnifier(checked);
     });
@@ -772,9 +867,9 @@ void GeneralConf::initShowMagnifier()
 
 void GeneralConf::initSquareMagnifier()
 {
-    m_squareMagnifier = new QCheckBox(tr("Square shaped magnifier"), this);
+    m_squareMagnifier = new SettingsToggle(tr("Square shaped magnifier"), this);
     m_squareMagnifier->setToolTip(tr("Make the magnifier to be square-shaped"));
-    m_scrollAreaLayout->addWidget(m_squareMagnifier);
+    m_sectionLayout->addWidget(m_squareMagnifier);
     connect(m_squareMagnifier, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setSquareMagnifier(checked);
     });
@@ -791,23 +886,20 @@ void GeneralConf::initShowSelectionGeometry()
     m_xywhTimeout->setToolTip(
       tr("Milliseconds before geometry display hides; 0 means do not hide"));
     m_xywhTimeout->setValue(timeout);
+    auto* timeoutLabel = new QLabel(tr("Set geometry display timeout (ms)"));
+    timeoutLabel->setBuddy(m_xywhTimeout);
+    tobox->addWidget(timeoutLabel, 1);
     tobox->addWidget(m_xywhTimeout);
-    tobox->addWidget(new QLabel(tr("Set geometry display timeout (ms)")));
 
-    m_scrollAreaLayout->addLayout(tobox);
     connect(m_xywhTimeout,
             static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this,
             &GeneralConf::setSelGeoHideTime);
 
-    auto* box = new QGroupBox(tr("Selection Geometry Display"));
-    box->setFlat(true);
-    m_layout->addWidget(box);
-
-    auto* vboxLayout = new QVBoxLayout();
-    box->setLayout(vboxLayout);
+    auto* boxLayout = addSection(tr("Selection Geometry Display"));
     auto* selGeoLayout = new QHBoxLayout();
-    selGeoLayout->addWidget(new QLabel(tr("Display Location")));
+    auto* locLabel = new QLabel(tr("Display Location"));
+    selGeoLayout->addWidget(locLabel, 1);
     m_selectGeometryLocation = new QComboBox(this);
 
     m_selectGeometryLocation->addItem(tr("None"), GeneralConf::xywh_none);
@@ -832,9 +924,10 @@ void GeneralConf::initShowSelectionGeometry()
       this,
       &GeneralConf::setGeometryLocation);
 
+    locLabel->setBuddy(m_selectGeometryLocation);
     selGeoLayout->addWidget(m_selectGeometryLocation);
-    vboxLayout->addLayout(selGeoLayout);
-    vboxLayout->addStretch();
+    boxLayout->addLayout(selGeoLayout);
+    boxLayout->addLayout(tobox);
 }
 
 void GeneralConf::initJpegQuality()
@@ -847,10 +940,11 @@ void GeneralConf::initJpegQuality()
     m_jpegQuality->setToolTip(tr("Quality range of 0-100; Higher number is "
                                  "better quality and larger file size"));
     m_jpegQuality->setValue(quality);
+    auto* label = new QLabel(tr("JPEG Quality"));
+    label->setBuddy(m_jpegQuality);
+    tobox->addWidget(label, 1);
     tobox->addWidget(m_jpegQuality);
-    tobox->addWidget(new QLabel(tr("JPEG Quality")));
-
-    m_scrollAreaLayout->addLayout(tobox);
+    m_sectionLayout->addLayout(tobox);
     connect(m_jpegQuality,
             static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this,
@@ -859,9 +953,9 @@ void GeneralConf::initJpegQuality()
 
 void GeneralConf::initReverseArrow()
 {
-    m_reverseArrow = new QCheckBox(tr("Reverse arrow"), this);
+    m_reverseArrow = new SettingsToggle(tr("Reverse arrow"), this);
     m_reverseArrow->setToolTip(tr("Draw the arrow head first"));
-    m_scrollAreaLayout->addWidget(m_reverseArrow);
+    m_sectionLayout->addWidget(m_reverseArrow);
 
     connect(
       m_reverseArrow, &QCheckBox::clicked, this, &GeneralConf::setReverseArrow);
@@ -870,11 +964,11 @@ void GeneralConf::initReverseArrow()
 void GeneralConf::initDrawCircleCounterOutline()
 {
     m_drawCircleCounterOutline =
-      new QCheckBox(tr("Draw outline around circle counter"), this);
+      new SettingsToggle(tr("Draw outline around circle counter"), this);
     m_drawCircleCounterOutline->setToolTip(
       tr("Draw a contrasting ring around the counter bubble so it stays "
          "visible on any background"));
-    m_scrollAreaLayout->addWidget(m_drawCircleCounterOutline);
+    m_sectionLayout->addWidget(m_drawCircleCounterOutline);
 
     connect(m_drawCircleCounterOutline, &QCheckBox::clicked, [](bool checked) {
         ConfigHandler().setDrawCircleCounterOutline(checked);
@@ -883,11 +977,11 @@ void GeneralConf::initDrawCircleCounterOutline()
 
 void GeneralConf::initInsecurePixelate()
 {
-    m_insecurePixelate = new QCheckBox(tr("Insecure Pixelate"), this);
+    m_insecurePixelate = new SettingsToggle(tr("Insecure Pixelate"), this);
     m_insecurePixelate->setToolTip(
       tr("Draw the pixelation effect in an insecure but more asethetic way."));
     m_insecurePixelate->setChecked(ConfigHandler().insecurePixelate());
-    m_scrollAreaLayout->addWidget(m_insecurePixelate);
+    m_sectionLayout->addWidget(m_insecurePixelate);
 
     connect(m_insecurePixelate,
             &QCheckBox::clicked,
@@ -939,14 +1033,14 @@ void GeneralConf::setInsecurePixelate(bool checked)
 #if !defined(Q_OS_MACOS)
 void GeneralConf::initCaptureActiveMonitor()
 {
-    m_captureActiveMonitor = new QCheckBox(
+    m_captureActiveMonitor = new SettingsToggle(
       tr("Capture active monitor in X11 and Windows (skip monitor selection)"),
       this);
     m_captureActiveMonitor->setToolTip(
       tr("Automatically capture the monitor where the cursor is located "
          "instead of showing the monitor selection dialog. "
          "This feature is not supported on macOS and Wayland."));
-    m_scrollAreaLayout->addWidget(m_captureActiveMonitor);
+    m_sectionLayout->addWidget(m_captureActiveMonitor);
 
     connect(m_captureActiveMonitor,
             &QCheckBox::clicked,
@@ -964,12 +1058,12 @@ void GeneralConf::captureActiveMonitorChanged(bool checked)
 void GeneralConf::initUseNativeFullscreen()
 {
     m_useNativeFullscreen =
-      new QCheckBox(tr("Use native fullscreen for capture overlay"), this);
+      new SettingsToggle(tr("Use native fullscreen for capture overlay"), this);
     m_useNativeFullscreen->setToolTip(
       tr("Use macOS native fullscreen mode for the capture overlay. "
          "When disabled (default), the overlay avoids the fullscreen "
          "desktop animation."));
-    m_scrollAreaLayout->addWidget(m_useNativeFullscreen);
+    m_sectionLayout->addWidget(m_useNativeFullscreen);
 
     connect(m_useNativeFullscreen,
             &QCheckBox::clicked,
@@ -987,13 +1081,13 @@ void GeneralConf::useNativeFullscreenChanged(bool checked)
 void GeneralConf::initUseX11LegacyScreenshot()
 {
     m_useX11LegacyScreenshot =
-      new QCheckBox(tr("Use legacy X11 screenshot method"), this);
+      new SettingsToggle(tr("Use legacy X11 screenshot method"), this);
     m_useX11LegacyScreenshot->setToolTip(
       tr("Bypass the freedesktop portal and use Qt's native X11 screen "
          "capture. Enable this if your window manager lacks "
          "xdg-desktop-portal (e.g. xmonad, i3). "
          "Only effective on X11; ignored on Wayland."));
-    m_scrollAreaLayout->addWidget(m_useX11LegacyScreenshot);
+    m_sectionLayout->addWidget(m_useX11LegacyScreenshot);
 
     connect(m_useX11LegacyScreenshot,
             &QCheckBox::clicked,

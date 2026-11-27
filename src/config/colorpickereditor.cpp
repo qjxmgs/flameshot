@@ -22,17 +22,21 @@ ColorPickerEditor::ColorPickerEditor(QWidget* parent)
 {
     m_color = m_config.drawColor();
     m_colorList = m_config.userColors();
+    m_previewUiColor = m_config.uiColor();
 
     m_gLayout = new QGridLayout(this);
+    m_gLayout->setContentsMargins(14, 10, 14, 10);
+    m_gLayout->setHorizontalSpacing(14);
+    m_gLayout->setColumnStretch(1, 1);
 
     m_colorpicker = new ColorPickerEditMode(this);
-    m_gLayout->addWidget(m_colorpicker, 0, 0);
+    m_gLayout->addWidget(m_colorpicker, 0, 0, Qt::AlignCenter);
 
     m_colorWheel = new color_widgets::ColorWheel(this);
     m_colorWheel->setColor(m_color);
     const int size = GlobalValues::buttonBaseSize() * 3.5;
-    m_colorWheel->setMinimumSize(size, size);
-    m_gLayout->addWidget(m_colorWheel, 1, 0);
+    m_colorWheel->setFixedSize(size, size);
+    m_gLayout->addWidget(m_colorWheel, 1, 0, Qt::AlignCenter);
 
     auto* m_vLocalLayout1 = new QVBoxLayout();
     m_vLocalLayout1->addStretch();
@@ -41,6 +45,7 @@ ColorPickerEditor::ColorPickerEditor(QWidget* parent)
     m_vLocalLayout1->addWidget(m_colorEditLabel);
 
     m_colorEdit = new QLineEdit(this);
+    m_colorEditLabel->setBuddy(m_colorEdit);
     m_colorEdit->setText(m_colorList[m_selectedIndex].name(QColor::HexRgb));
     m_colorEdit->setToolTip(tr("Enter color to update preset"));
     connect(m_colorpicker,
@@ -91,6 +96,7 @@ ColorPickerEditor::ColorPickerEditor(QWidget* parent)
     m_vLocalLayout2->addWidget(m_addPresetLabel);
 
     m_colorInput = new QLineEdit(this);
+    m_addPresetLabel->setBuddy(m_colorInput);
     m_colorInput->setText(m_color.name(QColor::HexRgb));
     m_colorInput->setToolTip(
       tr("Enter color manually or select it using the color-wheel"));
@@ -114,6 +120,23 @@ ColorPickerEditor::ColorPickerEditor(QWidget* parent)
     m_vLocalLayout2->addStretch();
 
     m_gLayout->addLayout(m_vLocalLayout2, 1, 1);
+}
+
+void ColorPickerEditor::updateComponents()
+{
+    const auto colors = m_config.userColors();
+    const auto uiColor = m_config.uiColor();
+    if (colors == m_colorList && uiColor == m_previewUiColor) {
+        return;
+    }
+    m_previewUiColor = uiColor;
+    if (colors != m_colorList) {
+        m_colorList = colors;
+        m_selectedIndex = qBound(1, m_selectedIndex, int(colors.size()) - 1);
+        m_colorEdit->setText(colors.at(m_selectedIndex).name(QColor::HexRgb));
+    }
+    m_colorpicker->updateWidget();
+    m_colorpicker->updateSelection(m_selectedIndex);
 }
 
 void ColorPickerEditor::addPreset()

@@ -98,7 +98,8 @@ private:
     void initShowStartupLaunchMessage();
     void initShowTrayIcon();
     void initSquareMagnifier();
-    void initUndoLimit();
+    void initUndoLimit(QVBoxLayout* layout);
+    void initSaveSettings();
     void initUploadWithoutConfirmation();
     void initUseJpgForClipboard();
     void initUploadHistoryMax();
@@ -119,12 +120,12 @@ private:
     void initUseX11LegacyScreenshot();
 #endif
 
-    void _updateComponents(bool allowEmptySavePath);
+    QVBoxLayout* addSection(const QString& title);
 
     // class members
     QVBoxLayout* m_layout;
     QVBoxLayout* m_scrollAreaLayout;
-    QScrollArea* m_scrollArea;
+    QVBoxLayout* m_sectionLayout;
     QCheckBox* m_sysNotifications;
     QCheckBox* m_abortNotifications;
     QCheckBox* m_showTray;

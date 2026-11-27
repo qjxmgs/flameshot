@@ -10,15 +10,21 @@
 
 #include <QCompleter>
 #include <QDirIterator>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QTabWidget>
+#include <QVBoxLayout>
 
 VisualsEditor::VisualsEditor(QWidget* parent)
   : QWidget(parent)
 {
-    m_layout = new QVBoxLayout();
-    setLayout(m_layout);
+    m_layout = new QVBoxLayout(this);
+    m_layout->setContentsMargins(0, 0, 5, 0);
+    m_layout->setSpacing(10);
     initWidgets();
 }
 
@@ -26,80 +32,95 @@ void VisualsEditor::updateComponents()
 {
     m_buttonList->updateComponents();
     m_colorEditor->updateComponents();
-    int opacity = ConfigHandler().contrastOpacity();
-    m_opacitySlider->setMapedValue(0, opacity, 255);
+    m_colorpickerEditor->updateComponents();
+
+    ConfigHandler config;
+    const QSignalBlocker block(m_opacitySlider);
+    m_opacitySlider->setMapedValue(0, config.contrastOpacity(), 255);
+    m_opacityValue->setText(QString::number(m_opacitySlider->value()) + "%");
+
+    const auto language = config.value("uiLanguage").toString();
+    if (m_selectTranslation->currentIndex() !=
+        m_selectTranslation->findText(language)) {
+        m_selectTranslation->setCurrentIndex(
+          m_selectTranslation->findText(language));
+    }
 }
 
 void VisualsEditor::initOpacitySlider()
 {
-    m_opacitySlider = new ExtendedSlider();
-    m_opacitySlider->setFocusPolicy(Qt::NoFocus);
+    m_opacitySlider = new ExtendedSlider(this);
     m_opacitySlider->setOrientation(Qt::Horizontal);
     m_opacitySlider->setRange(0, 100);
-    auto* localLayout = new QHBoxLayout();
-    localLayout->addWidget(new QLabel(QStringLiteral("0%")));
-    localLayout->addWidget(m_opacitySlider);
-    localLayout->addWidget(new QLabel(QStringLiteral("100%")));
+    m_opacitySlider->setObjectName(QStringLiteral("settingsOpacity"));
 
-    auto* label = new QLabel();
-    QString labelMsg = tr("Opacity of area outside selection:") + " %1%";
-    ExtendedSlider* opacitySlider = m_opacitySlider;
-    connect(m_opacitySlider,
-            &ExtendedSlider::valueChanged,
-            this,
-            [labelMsg, label, opacitySlider](int val) {
-                label->setText(labelMsg.arg(val));
-                ConfigHandler().setContrastOpacity(
-                  opacitySlider->mappedValue(0, 255));
-            });
-    m_layout->addWidget(label);
-    m_layout->addLayout(localLayout);
+    auto* label = new QLabel(tr("Opacity of area outside selection:"), this);
+    label->setBuddy(m_opacitySlider);
+    m_opacityValue = new QLabel(this);
+    m_opacityValue->setMinimumWidth(
+      m_opacityValue->fontMetrics().horizontalAdvance(QStringLiteral("100%")));
+    m_opacityValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
-    int opacity = ConfigHandler().contrastOpacity();
-    m_opacitySlider->setMapedValue(0, opacity, 255);
+    auto* row = new QHBoxLayout();
+    row->addWidget(label);
+    row->addWidget(m_opacitySlider, 1);
+    row->addWidget(m_opacityValue);
+    m_layout->addLayout(row);
+
+    connect(
+      m_opacitySlider, &ExtendedSlider::valueChanged, this, [this](int value) {
+          m_opacityValue->setText(QString::number(value) + "%");
+          ConfigHandler().setContrastOpacity(
+            m_opacitySlider->mappedValue(0, 255));
+      });
 }
 
 void VisualsEditor::initWidgets()
 {
     initTranslations();
 
-    m_tabWidget = new QTabWidget();
-    m_layout->addWidget(m_tabWidget);
-
-    m_colorEditor = new UIcolorEditor();
-    m_colorEditorTab = new QWidget();
-    auto* colorEditorLayout = new QVBoxLayout(m_colorEditorTab);
-    m_colorEditorTab->setLayout(colorEditorLayout);
-    colorEditorLayout->addWidget(m_colorEditor);
-    m_tabWidget->addTab(m_colorEditorTab, tr("UI Color Editor"));
-
-    m_colorpickerEditor = new ColorPickerEditor();
-    m_colorpickerEditorTab = new QWidget();
-    auto* colorpickerEditorLayout = new QVBoxLayout(m_colorpickerEditorTab);
-    colorpickerEditorLayout->addWidget(m_colorpickerEditor);
-    m_tabWidget->addTab(m_colorpickerEditorTab, tr("Colorpicker Editor"));
+    auto* tabs = new QTabWidget(this);
+    m_colorEditor = new UIcolorEditor(tabs);
+    tabs->addTab(m_colorEditor, tr("UI Color Editor"));
+    m_colorpickerEditor = new ColorPickerEditor(tabs);
+    tabs->addTab(m_colorpickerEditor, tr("Colorpicker Editor"));
+    const auto fitCurrentTab = [tabs](int current) {
+        for (int i = 0; i < tabs->count(); ++i) {
+            auto* page = tabs->widget(i);
+            auto policy = page->sizePolicy();
+            policy.setVerticalPolicy(i == current ? QSizePolicy::Preferred
+                                                  : QSizePolicy::Ignored);
+            page->setSizePolicy(policy);
+        }
+        tabs->updateGeometry();
+    };
+    connect(tabs, &QTabWidget::currentChanged, this, fitCurrentTab);
+    fitCurrentTab(tabs->currentIndex());
+    m_layout->addWidget(tabs);
 
     initOpacitySlider();
 
-    auto* boxButtons = new QGroupBox();
-    boxButtons->setTitle(tr("Button Selection"));
-    auto* listLayout = new QVBoxLayout(boxButtons);
-    m_buttonList = new ButtonListView();
-    m_layout->addWidget(boxButtons);
-    listLayout->addWidget(m_buttonList);
-
-    auto* setAllButtons = new QPushButton(tr("Select All"));
-    connect(setAllButtons,
+    auto* box = new QGroupBox(tr("Button Selection"), this);
+    auto* listLayout = new QVBoxLayout(box);
+    listLayout->setContentsMargins(10, 6, 10, 10);
+    m_buttonList = new ButtonListView(box);
+    auto* selectAll = new QPushButton(tr("Select All"), box);
+    connect(selectAll,
             &QPushButton::clicked,
             m_buttonList,
             &ButtonListView::selectAll);
-    listLayout->addWidget(setAllButtons);
+    listLayout->addWidget(selectAll, 0, Qt::AlignRight);
+    listLayout->addWidget(m_buttonList);
+    m_layout->addWidget(box);
+    m_layout->addStretch();
+    updateComponents();
 }
 
 void VisualsEditor::initTranslations()
 {
     auto* localLayout = new QHBoxLayout();
-    localLayout->addWidget(new QLabel(tr("UI language")));
+    auto* label = new QLabel(tr("UI language"), this);
+    localLayout->addWidget(label);
     m_selectTranslation = new QComboBox(this);
     // The translation list is long enough to overflow the screen as a
     // plain dropdown, so make it editable with a filtering completer -
@@ -157,7 +178,7 @@ void VisualsEditor::initTranslations()
                   tr("Flameshot must be restarted to apply these changes!"));
             });
 
-    localLayout->addWidget(m_selectTranslation);
-    localLayout->addStretch();
+    label->setBuddy(m_selectTranslation);
+    localLayout->addWidget(m_selectTranslation, 1);
     m_layout->addLayout(localLayout);
 }

@@ -4,16 +4,13 @@
 #pragma once
 
 #include "QtColorWidgets/color_wheel.hpp"
-#include "widgets/capture/capturetoolbutton.h"
 
-#include <QGroupBox>
+#include <QWidget>
+#include <array>
 
-class QVBoxLayout;
-class QHBoxLayout;
-class CaptureToolButton;
-class ClickableLabel;
+class QGridLayout;
 class QLineEdit;
-class QLabel;
+class QToolButton;
 
 class UIcolorEditor : public QWidget
 {
@@ -21,32 +18,24 @@ class UIcolorEditor : public QWidget
 public:
     explicit UIcolorEditor(QWidget* parent = nullptr);
 
-public slots:
     void updateComponents();
 
-private slots:
-    void updateUIcolor();
-    void updateLocalColor(const QColor);
-    void changeLastButton(CaptureToolButton*);
-    void changeInputColor(const QString&);
-
 private:
-    QColor m_uiColor, m_contrastColor;
-    CaptureToolButton* m_buttonMainColor;
-    ClickableLabel* m_labelMain;
-    CaptureToolButton* m_buttonContrast;
-    ClickableLabel* m_labelContrast;
-    CaptureToolButton* m_lastButtonPressed;
+    enum ColorRole
+    {
+        Main,
+        Contrast,
+        ColorRoleCount
+    };
+
+    void addColorRow(QGridLayout* layout, ColorRole role, const QString& title);
+    void selectColor(ColorRole role);
+    void updateSwatch(ColorRole role);
+    void saveColor(ColorRole role);
+
+    ColorRole m_activeRole = Main;
     color_widgets::ColorWheel* m_colorWheel;
-    QLineEdit* m_hexColorEdit;
-    QLabel* m_hexColorLabel;
-
-    static const CaptureTool::Type m_buttonIconType = CaptureTool::TYPE_CIRCLE;
-
-    QHBoxLayout* m_hLayout;
-    QVBoxLayout* m_vLayout;
-
-    void initColorWheel();
-    void initButtons();
-    void initHexColorInput();
+    std::array<QColor, ColorRoleCount> m_colors;
+    std::array<QToolButton*, ColorRoleCount> m_swatches;
+    std::array<QLineEdit*, ColorRoleCount> m_hexFields;
 };
