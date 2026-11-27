@@ -2,21 +2,52 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "sidepanelwidget.h"
-#include "utils/colorutils.h"
 #include "utils/pathinfo.h"
 #include "widgets/panel/colorgrabwidget.h"
 
-#include <QApplication>
 #include <QCheckBox>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPushButton>
 #include <QSlider>
 #include <QVBoxLayout>
-#if defined(Q_OS_MACOS)
-#include <QScreen>
-#endif
+
+namespace {
+
+class GridSwitch : public QCheckBox
+{
+public:
+    explicit GridSwitch(QWidget* parent)
+      : QCheckBox(parent)
+    {
+        setFixedSize(30, 18);
+    }
+
+protected:
+    bool hitButton(const QPoint& position) const override
+    {
+        return rect().contains(position);
+    }
+
+    void paintEvent(QPaintEvent* event) override
+    {
+        Q_UNUSED(event)
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QRectF track(1, 2, 28, 14);
+        const QColor accent = palette().color(QPalette::Highlight);
+        painter.setPen(hasFocus() ? accent : QColor("#666c7b"));
+        painter.setBrush(isChecked() ? accent : QColor("#484d59"));
+        painter.drawRoundedRect(track, 7, 7);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor("#f0f2f8"));
+        painter.drawEllipse(QRectF(isChecked() ? 17 : 3, 4, 10, 10));
+    }
+};
+
+}
 
 SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
   : QWidget(parent)
@@ -27,71 +58,94 @@ SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
         parent->installEventFilter(this);
     }
 
-    m_layout->addWidget(new QLabel(tr("Tool Settings"), this));
+    m_layout->setContentsMargins(10, 8, 10, 10);
+    m_layout->setSpacing(8);
+    auto* title = new QLabel(tr("Tool Settings"), this);
+    title->setObjectName(QStringLiteral("capturePanelTitle"));
+    title->setMinimumHeight(26);
+    m_layout->addWidget(title);
 
-    auto* colorLayout = new QGridLayout();
+    const auto addGroup = [this]() {
+        auto* group = new QWidget(this);
+        group->setProperty("capturePanelGroup", true);
+        group->setAttribute(Qt::WA_StyledBackground);
+        m_layout->addWidget(group);
+        return group;
+    };
 
-    // Create Active Tool Size
-    auto* toolSizeHBox = new QHBoxLayout();
-    auto* activeToolSizeText = new QLabel(tr("Active tool size: "));
+    auto* sizeGroup = addGroup();
+    auto* sizeRow = new QHBoxLayout(sizeGroup);
+    sizeRow->setContentsMargins(8, 6, 8, 6);
+    sizeRow->setSpacing(6);
+    auto* sizeLabel = new QLabel(tr("Size"), sizeGroup);
 
-    m_toolSizeSpin = new QSpinBox(this);
+    m_toolSizeSpin = new QSpinBox(sizeGroup);
     m_toolSizeSpin->setRange(1, maxToolSize);
-    m_toolSizeSpin->setSingleStep(1);
-    m_toolSizeSpin->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    m_toolSizeSpin->setFixedWidth(56);
+    m_toolSizeSpin->setAccessibleName(sizeLabel->text());
+    sizeLabel->setBuddy(m_toolSizeSpin);
 
-    toolSizeHBox->addWidget(activeToolSizeText);
-    toolSizeHBox->addWidget(m_toolSizeSpin);
-
-    m_toolSizeSlider = new QSlider(Qt::Horizontal);
+    m_toolSizeSlider = new QSlider(Qt::Horizontal, sizeGroup);
     m_toolSizeSlider->setRange(1, maxToolSize);
     m_toolSizeSlider->setValue(m_toolSize);
-    m_toolSizeSlider->setMinimumWidth(minSliderWidth);
+    m_toolSizeSlider->setMinimumWidth(42);
+    m_toolSizeSlider->setAccessibleName(sizeLabel->text());
+    sizeRow->addWidget(sizeLabel);
+    sizeRow->addWidget(m_toolSizeSlider, 1);
+    sizeRow->addWidget(m_toolSizeSpin);
 
-    colorLayout->addLayout(toolSizeHBox, 0, 0);
-    colorLayout->addWidget(m_toolSizeSlider, 1, 0);
+    auto* colorGroup = addGroup();
+    auto* colorLayout = new QVBoxLayout(colorGroup);
+    colorLayout->setContentsMargins(8, 7, 8, 8);
+    colorLayout->setSpacing(7);
+    auto* colorRow = new QHBoxLayout();
+    colorRow->setSpacing(6);
+    colorRow->addWidget(new QLabel(tr("Color"), colorGroup));
 
-    // Create Active Color
-    auto* colorHBox = new QHBoxLayout();
-    auto* colorText = new QLabel(tr("Active Color: "));
+    m_colorLabel = new QLabel(colorGroup);
+    m_colorLabel->setMinimumWidth(25);
+    m_colorLabel->setFixedHeight(18);
+    colorRow->addWidget(m_colorLabel, 1);
 
-    m_colorLabel = new QLabel();
-    m_colorLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_colorGrabButton = new QPushButton(
+      QIcon(PathInfo::whiteIconPath() + "colorize.svg"), tr("Grab Color"), colorGroup);
+    m_colorGrabButton->setIconSize(QSize(14, 14));
+    colorRow->addWidget(m_colorGrabButton);
+    colorLayout->addLayout(colorRow);
 
-    colorHBox->addWidget(colorText);
-    colorHBox->addWidget(m_colorLabel);
-    colorLayout->addLayout(colorHBox, 2, 0);
-
-    m_layout->addLayout(colorLayout);
-
-    m_colorWheel = new color_widgets::ColorWheel(this);
+    m_colorWheel = new color_widgets::ColorWheel(colorGroup);
+    m_colorWheel->setFixedSize(112, 112);
     m_colorWheel->setColor(m_color);
-    m_colorHex = new QLineEdit(this);
+    colorLayout->addWidget(m_colorWheel, 0, Qt::AlignHCenter);
+
+    m_colorHex = new QLineEdit(colorGroup);
+    m_colorHex->setObjectName(QStringLiteral("captureHexInput"));
     m_colorHex->setAlignment(Qt::AlignCenter);
+    m_colorHex->setAccessibleName(tr("Hex color"));
+    colorLayout->addWidget(m_colorHex);
 
-    QColor background = this->palette().window().color();
-    bool isDark = ColorUtils::colorIsDark(background);
-    QString modifier =
-      isDark ? PathInfo::whiteIconPath() : PathInfo::blackIconPath();
-    QIcon grabIcon(modifier + "colorize.svg");
-    m_colorGrabButton = new QPushButton(grabIcon, tr("Grab Color"));
-
-    m_layout->addWidget(m_colorGrabButton);
-    m_layout->addWidget(m_colorWheel);
-    m_layout->addWidget(m_colorHex);
-
-    QHBoxLayout* gridHBoxLayout = new QHBoxLayout();
-    m_gridCheck = new QCheckBox(tr("Display grid"), this);
-    m_gridSizeSpin = new QSpinBox(this);
+    auto* gridGroup = addGroup();
+    auto* gridRow = new QHBoxLayout(gridGroup);
+    gridRow->setContentsMargins(8, 6, 8, 6);
+    gridRow->setSpacing(6);
+    auto* gridLabel = new QLabel(tr("Display grid"), gridGroup);
+    gridLabel->setWordWrap(true);
+    m_gridCheck = new GridSwitch(gridGroup);
+    m_gridCheck->setAccessibleName(gridLabel->text());
+    m_gridCheck->setToolTip(gridLabel->text());
+    gridLabel->setBuddy(m_gridCheck);
+    m_gridSizeSpin = new QSpinBox(gridGroup);
     m_gridSizeSpin->setRange(5, 50);
     m_gridSizeSpin->setSingleStep(5);
     m_gridSizeSpin->setValue(10);
     m_gridSizeSpin->setDisabled(true);
-    m_gridSizeSpin->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    gridHBoxLayout->addWidget(m_gridCheck);
-    gridHBoxLayout->addWidget(m_gridSizeSpin);
-    m_layout->addLayout(gridHBoxLayout);
+    m_gridSizeSpin->setFixedWidth(56);
+    m_gridSizeSpin->setAccessibleName(tr("Grid spacing"));
+    gridRow->addWidget(gridLabel, 1);
+    gridRow->addWidget(m_gridCheck);
+    gridRow->addWidget(m_gridSizeSpin);
     m_layout->addStretch();
+
 
     // tool size sigslots
     connect(m_toolSizeSpin,
@@ -113,7 +167,7 @@ SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
 #else
         if (!QColor::isValidColorName(m_colorHex->text())) {
 #endif
-            m_colorHex->setText(m_color.name(QColor::HexRgb));
+            m_colorHex->setText(m_color.name(QColor::HexRgb).toUpper());
         } else {
             emit colorChanged(m_colorHex->text());
         }
@@ -157,6 +211,8 @@ void SidePanelWidget::setToolWidget(QWidget* widget)
     }
     m_toolWidget = widget;
     if (widget) {
+        widget->setProperty("capturePanelGroup", true);
+        widget->setAttribute(Qt::WA_StyledBackground);
         widget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         m_layout->insertWidget(1, widget);
     }
@@ -223,9 +279,11 @@ void SidePanelWidget::onTemporaryColorUpdated(const QColor& color)
 
 void SidePanelWidget::updateColorNoWheel(const QColor& c)
 {
-    m_colorLabel->setStyleSheet(
-      QStringLiteral("QLabel { background-color : %1; }").arg(c.name()));
-    m_colorHex->setText(c.name(QColor::HexRgb));
+    m_colorLabel->setStyleSheet(QStringLiteral("QLabel { background-color: %1; "
+                                              "border: 1px solid #686e7b; "
+                                              "border-radius: 4px; }")
+                                .arg(c.name()));
+    m_colorHex->setText(c.name(QColor::HexRgb).toUpper());
 }
 
 bool SidePanelWidget::eventFilter(QObject* obj, QEvent* event)

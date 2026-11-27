@@ -291,11 +291,6 @@ Press Space to open the side panel.</source>
 使用鼠标滚轮来改变绘画工具的宽度。
 按下空格键以打开侧边面板。</translation>
     </message>
-    <message>
-        <location filename="../../src/widgets/capture/capturewidget.cpp" line="1282"/>
-        <source>Side Panels</source>
-        <translation>侧栏</translation>
-    </message>
 </context>
 <context>
     <name>CircleCountTool</name>
@@ -2914,6 +2909,22 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
 <context>
     <name>SidePanelWidget</name>
     <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>颜色</translation>
+    </message>
+    <message>
+        <source>Hex color</source>
+        <translation>十六进制颜色</translation>
+    </message>
+    <message>
+        <source>Grid spacing</source>
+        <translation>网格间距</translation>
+    </message>
+    <message>
         <location filename="../../src/widgets/panel/sidepanelwidget.cpp" line="30"/>
         <source>Tool Settings</source>
         <translation>工具设置</translation>
@@ -2943,7 +2954,7 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
     <message>
         <location filename="../../src/widgets/panel/sidepanelwidget.cpp" line="78"/>
         <source>Grab Color</source>
-        <translation>获取颜色</translation>
+        <translation>取色</translation>
     </message>
     <message>
         <location filename="../../src/widgets/panel/sidepanelwidget.cpp" line="85"/>
@@ -3339,6 +3350,30 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
 </context>
 <context>
     <name>UtilityPanel</name>
+    <message>
+        <source>Hide side panels</source>
+        <translation>收起侧栏</translation>
+    </message>
+    <message>
+        <source>Delete layer</source>
+        <translation>删除图层</translation>
+    </message>
+    <message>
+        <source>Move layer up</source>
+        <translation>上移图层</translation>
+    </message>
+    <message>
+        <source>Move layer down</source>
+        <translation>下移图层</translation>
+    </message>
+    <message>
+        <source>No layers</source>
+        <translation>暂无图层</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>取消选择</translation>
+    </message>
     <message>
         <location filename="../../src/widgets/panel/utilitypanel.cpp" line="26"/>
         <source>Layers</source>

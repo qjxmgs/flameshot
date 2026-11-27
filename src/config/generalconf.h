@@ -36,7 +36,6 @@ public slots:
 private slots:
     void showHelpChanged(bool checked);
     void saveLastRegion(bool checked);
-    void showSidePanelButtonChanged(bool checked);
     void showDesktopNotificationChanged(bool checked);
     void showAbortNotificationChanged(bool checked);
 #if !defined(DISABLE_UPDATE_CHECKER)
@@ -95,7 +94,6 @@ private:
     void initShowHelp();
     void initShowMagnifier();
     void initShowQuitPrompt();
-    void initShowSidePanelButton();
     void initShowStartupLaunchMessage();
     void initShowTrayIcon();
     void initSquareMagnifier();
@@ -135,7 +133,6 @@ private:
     QCheckBox* m_abortNotifications;
     QCheckBox* m_showTray;
     QCheckBox* m_helpMessage;
-    QCheckBox* m_sidePanelButton;
 #if !defined(DISABLE_UPDATE_CHECKER)
     QCheckBox* m_checkForUpdates;
 #endif

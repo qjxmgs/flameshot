@@ -23,14 +23,13 @@
 #include "widgets/capture/modificationcommand.h"
 #include "widgets/capture/notifierbox.h"
 #include "widgets/capture/overlaymessage.h"
-#include "widgets/draggablewidgetmaker.h"
-#include "widgets/orientablepushbutton.h"
 #include "widgets/panel/sidepanelwidget.h"
 #include "widgets/panel/utilitypanel.h"
 
 #include <QApplication>
 #include <QCheckBox>
 #include <QDateTime>
+#include <QFile>
 #include <QFontMetrics>
 #include <QMessageBox>
 #include <QPaintEvent>
@@ -1216,14 +1215,34 @@ void CaptureWidget::initContext(bool fullscreen, const CaptureRequest& req)
 
 void CaptureWidget::initPanels()
 {
-    const auto makePanel = [this](QWidget* content) {
+    const QColor accent = m_uiColor.lighter(145);
+    QPalette panelPalette = palette();
+    panelPalette.setColor(QPalette::Window, QColor("#17191e"));
+    panelPalette.setColor(QPalette::WindowText, QColor("#eef0f5"));
+    panelPalette.setColor(QPalette::Base, QColor("#1b1e25"));
+    panelPalette.setColor(QPalette::Text, QColor("#eef0f5"));
+    panelPalette.setColor(QPalette::Highlight, accent);
+    panelPalette.setColor(QPalette::HighlightedText, Qt::white);
+    QFile stylesheet(QStringLiteral(":/capturepanels.qss"));
+    QString panelStyle;
+    if (stylesheet.open(QIODevice::ReadOnly)) {
+        panelStyle = QString::fromUtf8(stylesheet.readAll());
+        panelStyle.replace(QStringLiteral("@accent@"), accent.name());
+    }
+
+    const auto makePanel = [this, &panelPalette, &panelStyle](QWidget* content) {
         auto* scroll = new QScrollArea(this);
         makeChild(scroll);
+        scroll->setObjectName(QStringLiteral("capturePanel"));
+        scroll->setPalette(panelPalette);
         scroll->setAttribute(Qt::WA_NoMousePropagation);
         scroll->setCursor(Qt::ArrowCursor);
         scroll->setFrameShape(QFrame::NoFrame);
         scroll->setWidgetResizable(true);
         scroll->setWidget(content);
+        content->setAutoFillBackground(false);
+        scroll->viewport()->setAutoFillBackground(false);
+        scroll->setStyleSheet(panelStyle);
         return scroll;
     };
 
@@ -1284,17 +1303,6 @@ void CaptureWidget::initPanels()
     m_layersPanel->fillCaptureTools(m_captureToolObjects.captureToolObjects());
     updatePanelLayout();
     updateToolButtonPositions();
-
-    if (m_config.showSidePanelButton()) {
-        auto* button = new OrientablePushButton(tr("Side Panels"), this);
-        makeChild(button);
-        button->setColor(m_uiColor);
-        button->setOrientation(OrientablePushButton::VerticalBottomToTop);
-        button->adjustSize();
-        button->move(0, (height() - button->height()) / 2);
-        (new DraggableWidgetMaker(this))->makeDraggable(button);
-        connect(button, &QPushButton::clicked, this, &CaptureWidget::togglePanel);
-    }
 }
 
 void CaptureWidget::setPanelsVisible(bool visible)

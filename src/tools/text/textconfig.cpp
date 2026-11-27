@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "textconfig.h"
-#include "utils/colorutils.h"
 #include "utils/confighandler.h"
 #include "utils/pathinfo.h"
 
@@ -31,9 +30,7 @@ TextConfig::TextConfig(QWidget* parent)
     m_fontsCB->addItems(QFontDatabase::families());
     setFontFamily(ConfigHandler().fontFamily());
 
-    QString iconPrefix = ColorUtils::colorIsDark(palette().windowText().color())
-                           ? PathInfo::blackIconPath()
-                           : PathInfo::whiteIconPath();
+    const QString iconPrefix = PathInfo::whiteIconPath();
 
     m_strikeOutButton = new QPushButton(
       QIcon(iconPrefix + "format_strikethrough.svg"), QLatin1String(""));

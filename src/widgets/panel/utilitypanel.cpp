@@ -18,34 +18,51 @@ UtilityPanel::UtilityPanel(CaptureWidget* captureWidget)
   , m_buttonMoveDown(new QPushButton(this))
   , m_captureWidget(captureWidget)
 {
-    setAutoFillBackground(true);
     setCursor(Qt::ArrowCursor);
 
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(new QLabel(tr("Layers"), this));
+    layout->setContentsMargins(10, 8, 10, 10);
+    layout->setSpacing(8);
+    auto* title = new QLabel(tr("Layers"), this);
+    title->setObjectName(QStringLiteral("capturePanelTitle"));
 
-    const auto iconPath = ColorUtils::colorIsDark(palette().window().color())
-                            ? PathInfo::whiteIconPath()
-                            : PathInfo::blackIconPath();
+    const auto iconPath = PathInfo::whiteIconPath();
+    auto* closeButton = new QPushButton(QIcon(iconPath + "close.svg"), {}, this);
+    closeButton->setObjectName(QStringLiteral("capturePanelClose"));
+    closeButton->setIconSize(QSize(16, 16));
+    closeButton->setFixedSize(26, 26);
+    closeButton->setToolTip(tr("Hide side panels"));
+    closeButton->setAccessibleName(closeButton->toolTip());
+
+    auto* header = new QHBoxLayout();
+    header->addWidget(title, 1);
+    header->addWidget(closeButton);
+    layout->addLayout(header);
+
     m_buttonDelete->setIcon(QIcon(iconPath + "delete.svg"));
+    m_buttonDelete->setToolTip(tr("Delete layer"));
     m_buttonMoveUp->setIcon(QIcon(iconPath + "move_up.svg"));
+    m_buttonMoveUp->setToolTip(tr("Move layer up"));
     m_buttonMoveDown->setIcon(QIcon(iconPath + "move_down.svg"));
+    m_buttonMoveDown->setToolTip(tr("Move layer down"));
 
     auto* buttons = new QHBoxLayout();
+    buttons->setSpacing(6);
     for (auto* button : { m_buttonDelete, m_buttonMoveUp, m_buttonMoveDown }) {
         button->setDisabled(true);
-        button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        button->setIconSize(QSize(16, 16));
+        button->setFixedSize(32, 28);
+        button->setAccessibleName(button->toolTip());
         buttons->addWidget(button);
     }
     buttons->addStretch();
     layout->addLayout(buttons);
 
+    m_captureTools->setObjectName(QStringLiteral("captureLayers"));
+    m_captureTools->setAccessibleName(title->text());
     m_captureTools->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_captureTools->setTextElideMode(Qt::ElideRight);
     layout->addWidget(m_captureTools, 1);
-
-    auto* closeButton = new QPushButton(tr("Close"), this);
-    layout->addWidget(closeButton);
 
     connect(m_captureTools,
             &QListWidget::currentRowChanged,
@@ -68,18 +85,17 @@ UtilityPanel::UtilityPanel(CaptureWidget* captureWidget)
             this,
             &UtilityPanel::closeRequested);
 }
-
-
 void UtilityPanel::fillCaptureTools(
   const QList<QPointer<CaptureTool>>& captureToolObjects)
 {
     int currentSelection = m_captureTools->currentRow();
     m_captureTools->clear();
-    m_captureTools->addItem(tr("<Empty>"));
+    m_captureTools->addItem(captureToolObjects.isEmpty() ? tr("No layers")
+                                                       : tr("Clear selection"));
 
     for (auto toolItem : captureToolObjects) {
         auto* item = new QListWidgetItem(
-          toolItem->icon(palette().base().color(), false), toolItem->info());
+          toolItem->icon(QColor("#1b1e25"), false), toolItem->info());
         item->setToolTip(item->text());
         m_captureTools->addItem(item);
     }
@@ -113,7 +129,7 @@ void UtilityPanel::onCurrentRowChanged(int currentRow)
 void UtilityPanel::slotUpClicked(bool clicked)
 {
     Q_UNUSED(clicked);
-    // subtract 1 because there's <empty> in m_captureTools as [0] element
+    // Row zero clears the layer selection.
     int toolRow = m_captureTools->currentRow() - 1;
     m_captureTools->setCurrentRow(toolRow);
     emit moveUpClicked(toolRow);
@@ -122,7 +138,7 @@ void UtilityPanel::slotUpClicked(bool clicked)
 void UtilityPanel::slotDownClicked(bool clicked)
 {
     Q_UNUSED(clicked);
-    // subtract 1 because there's <empty> in m_captureTools as [0] element
+    // Row zero clears the layer selection.
     int toolRow = m_captureTools->currentRow() - 1;
     m_captureTools->setCurrentRow(toolRow + 2);
     emit moveDownClicked(toolRow);

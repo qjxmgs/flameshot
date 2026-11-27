@@ -18,7 +18,6 @@ class QSlider;
 class QCheckBox;
 
 constexpr int maxToolSize = 50;
-constexpr int minSliderWidth = 100;
 
 class SidePanelWidget : public QWidget
 {
