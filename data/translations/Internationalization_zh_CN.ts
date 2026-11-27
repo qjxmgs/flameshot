@@ -2678,6 +2678,31 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
 <context>
     <name>ShortcutsWidget</name>
     <message>
+        <location filename="../../src/config/shortcutswidget.cpp" line="179"/>
+        <source>Global Shortcuts</source>
+        <translation>全局快捷键</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/shortcutswidget.cpp" line="180"/>
+        <source>Drawing and Annotation</source>
+        <translation>绘图与标注</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/shortcutswidget.cpp" line="181"/>
+        <source>Selection Controls</source>
+        <translation>选区操作</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/shortcutswidget.cpp" line="182"/>
+        <source>Editing and Tool Controls</source>
+        <translation>编辑与工具调整</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/shortcutswidget.cpp" line="183"/>
+        <source>Capture and Pinning</source>
+        <translation>截图与贴图</translation>
+    </message>
+    <message>
         <location filename="../../src/config/shortcutswidget.cpp" line="31"/>
         <source>Hot Keys</source>
         <translation>热键</translation>

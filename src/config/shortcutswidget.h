@@ -5,11 +5,10 @@
 
 #include "utils/confighandler.h"
 
-#include <QStringList>
-#include <QVector>
+#include <QList>
+#include <QMap>
 #include <QWidget>
 
-class SetShortcutDialog;
 class QCheckBox;
 class QTableWidget;
 class QVBoxLayout;
@@ -21,7 +20,31 @@ public:
     explicit ShortcutsWidget(QWidget* parent = nullptr);
 
 private:
+    enum class ShortcutCategory
+    {
+        Global,
+        Drawing,
+        Selection,
+        Editing,
+        Capture
+    };
+
+    struct ShortcutEntry
+    {
+        QString id;
+        QString configKey;
+        QString description;
+        QString key;
+        CaptureTool::Type toolType = CaptureTool::NONE;
+
+        bool operator==(const ShortcutEntry& other) const = default;
+    };
+
+    using ShortcutGroups = QMap<ShortcutCategory, QList<ShortcutEntry>>;
+
     void initInfoTable();
+    ShortcutGroups loadShortcuts();
+    static ShortcutCategory categoryForTool(CaptureTool::Type type);
 #if (defined(Q_OS_MACOS))
     const QString& nativeOSHotKeyText(const QString& text);
 #endif
@@ -37,11 +60,7 @@ private:
     ConfigHandler m_config;
     QTableWidget* m_table;
     QVBoxLayout* m_layout;
-    QList<QStringList> m_shortcuts;
-
-    void loadShortcuts();
-    void appendShortcut(const QString& shortcutName,
-                        const QString& description);
+    ShortcutGroups m_shortcuts;
 #if defined(Q_OS_WIN)
     void checkPrintScreenForcesSnipping();
     bool isPrintScreenKeyForSnippingDisabled();
