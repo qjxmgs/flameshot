@@ -7,9 +7,12 @@
 #include "tools/capturetool.h"
 
 #include <QMap>
+#include <QPointF>
+#include <QVariantAnimation>
 #include <QVector>
 
 class QWidget;
+class QPaintEvent;
 class QPropertyAnimation;
 
 class CaptureToolButton : public CaptureButton
@@ -26,13 +29,16 @@ public:
 
     QString name() const;
     QString description() const;
-    QIcon icon() const;
     CaptureTool* tool() const;
 
-    void setColor(const QColor& c);
+    void setActive(bool active);
+    void setDarkBackdrop(bool dark);
     void animatedShow();
 
 protected:
+    void paintEvent(QPaintEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void mousePressEvent(QMouseEvent* e) override;
     static QList<CaptureTool::Type> iterableButtonTypes;
 
@@ -47,9 +53,14 @@ private:
     CaptureTool::Type m_buttonType;
 
     QPropertyAnimation* m_emergeAnimation;
+    QVariantAnimation m_haloAnimation;
 
-    QColor m_buttonColor;
+    const QColor m_themeColor;
+    const QColor m_activeColor;
+    QPointF m_glyphCenter;
+    qint64 m_glyphCacheKey = 0;
+    bool m_active = false;
+    bool m_darkBackdrop = true;
 
     void initButton();
-    void updateIcon();
 };

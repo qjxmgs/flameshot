@@ -3,11 +3,13 @@
 
 #pragma once
 
+#include <QImage>
 #include <QObject>
 #include <QRect>
 #include <QVector>
 
 class CaptureToolButton;
+class QPixmap;
 
 class ButtonHandler : public QObject
 {
@@ -21,7 +23,9 @@ public:
     void updateScreenRegions(const QRect& rect);
     void updatePosition(const QRect& selection,
                         const QRect& captureArea,
-                        const QVector<QRect>& obstacles);
+                        const QVector<QRect>& obstacles,
+                        const QPixmap& screenshot,
+                        int outsideOpacity);
 
     bool buttonsAreInside() const;
     bool contains(const QPoint& p) const;
@@ -30,9 +34,16 @@ public:
     void show();
 
 private:
+    void updateButtonBackdrops(const QRect& selection,
+                               const QPixmap& screenshot,
+                               int outsideOpacity,
+                               int buttonSize);
+
     QVector<CaptureToolButton*> m_buttons;
     QVector<CaptureToolButton*> m_placedButtons;
     QVector<QRect> m_screenRegions;
+    QImage m_screenshotImage;
+    qint64 m_screenshotKey = 0;
     bool m_showButtons = false;
     bool m_buttonsAreInside = false;
 };

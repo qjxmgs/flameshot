@@ -23,3 +23,23 @@ void ModificationCommand::redo()
 {
     m_captureWidget->setCaptureToolObjects(m_captureToolObjects);
 }
+
+LayerOrderCommand::LayerOrderCommand(CaptureWidget* captureWidget,
+                                     int source,
+                                     int destination,
+                                     bool exchange)
+  : m_captureWidget(captureWidget)
+  , m_source(source)
+  , m_destination(destination)
+  , m_exchange(exchange)
+{}
+
+void LayerOrderCommand::undo()
+{
+    m_captureWidget->applyLayerOrder(m_destination, m_source, m_exchange);
+}
+
+void LayerOrderCommand::redo()
+{
+    m_captureWidget->applyLayerOrder(m_source, m_destination, m_exchange);
+}

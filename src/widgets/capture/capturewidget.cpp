@@ -105,7 +105,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
     setAttribute(Qt::WA_QuitOnClose, false);
     m_opacity = m_config.contrastOpacity();
     m_uiColor = m_config.uiColor();
-    m_contrastUiColor = m_config.contrastUiColor();
     setMouseTracking(true);
     initContext(fullScreen, req);
 
@@ -366,7 +365,6 @@ void CaptureWidget::initButtons()
     // This will allow keyboard shortcuts for those buttons to work
     for (CaptureTool::Type t : allButtonTypes) {
         auto* b = new CaptureToolButton(t, this);
-        b->setColor(m_uiColor);
         b->hide();
         // must be enabled for SelectionWidget's eventFilter to work correctly
         b->setAttribute(Qt::WA_NoMousePropagation);
@@ -647,7 +645,7 @@ void CaptureWidget::uncheckActiveTool()
 {
     // uncheck active tool
     m_toolSettings->setToolWidget(nullptr);
-    m_activeButton->setColor(m_uiColor);
+    m_activeButton->setActive(false);
     updateTool(activeButtonTool());
     m_activeButton = nullptr;
     releaseActiveTool();
@@ -1239,6 +1237,10 @@ void CaptureWidget::initPanels()
             &UtilityPanel::layerDeletionRequested,
             this,
             &CaptureWidget::removeToolObject);
+    connect(m_layersPanel,
+            &UtilityPanel::layerOrderRequested,
+            this,
+            &CaptureWidget::reorderLayers);
 
     m_toolSettings = new SidePanelWidget(this);
     m_toolSettingsScroll = makePanel(m_toolSettings);
@@ -1378,7 +1380,8 @@ void CaptureWidget::updateToolButtonPositions()
         obstacles.append(selectionGeometryLabelRect(
           geometry, selectionGeometryText(geometry), labelPosition));
     }
-    m_buttonHandler->updatePosition(selection, rect(), obstacles);
+    m_buttonHandler->updatePosition(
+      selection, rect(), obstacles, m_context.screenshot, m_opacity);
 }
 
 
@@ -1499,15 +1502,15 @@ void CaptureWidget::setState(CaptureToolButton* b)
     if (b->tool()->isSelectable()) {
         if (m_activeButton != b) {
             if (m_activeButton) {
-                m_activeButton->setColor(m_uiColor);
+                m_activeButton->setActive(false);
             }
             m_activeButton = b;
-            m_activeButton->setColor(m_contrastUiColor);
+            m_activeButton->setActive(true);
             m_layersPanel->setActiveLayer(-1);
             m_toolSettings->setToolWidget(b->tool()->configurationWidget());
         } else if (m_activeButton) {
             m_toolSettings->setToolWidget(nullptr);
-            m_activeButton->setColor(m_uiColor);
+            m_activeButton->setActive(false);
             m_activeButton = nullptr;
         }
         m_context.toolSize = ConfigHandler().toolSize(activeButtonToolType());
@@ -1733,6 +1736,31 @@ void CaptureWidget::removeToolObject(int index)
     if (oldToolSize != m_context.toolSize) {
         emit toolSizeChanged(m_context.toolSize);
     }
+}
+
+void CaptureWidget::reorderLayers(int source, int destination, bool exchange)
+{
+    if (source == destination || !m_captureToolObjects.at(source) ||
+        !m_captureToolObjects.at(destination)) {
+        return;
+    }
+
+    finishLayerEdit();
+    m_undoStack.push(new LayerOrderCommand(this, source, destination, exchange));
+}
+
+void CaptureWidget::applyLayerOrder(int source, int destination, bool exchange)
+{
+    const auto selected = activeToolObject();
+    m_captureToolObjects.reorder(source, destination, exchange);
+    if (selected) {
+        const QSignalBlocker blocker(m_layersPanel);
+        m_layersPanel->setActiveLayer(
+          m_captureToolObjects.captureToolObjects().indexOf(selected));
+    }
+    updateLayersPanel();
+    drawToolsData();
+    updateSelectionState();
 }
 
 void CaptureWidget::initShortcuts()

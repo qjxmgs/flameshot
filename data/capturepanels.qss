@@ -161,7 +161,7 @@ QListWidget#captureLayers {
 
 QListWidget#captureLayers::item {
     min-height: 23px;
-    padding: 3px 0 3px 7px;
+    padding: 3px 0 3px 2px;
     border-left: 3px solid transparent;
     border-radius: 4px;
 }

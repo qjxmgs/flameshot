@@ -112,9 +112,13 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    friend class LayerOrderCommand;
+
     void pushObjectsStateToUndoStack();
     void finishLayerEdit();
     void removeToolObject(int index);
+    void reorderLayers(int source, int destination, bool exchange);
+    void applyLayerOrder(int source, int destination, bool exchange);
     void releaseActiveTool();
     void uncheckActiveTool();
     void selectToolItemAtPos(const QPoint& pos);
@@ -177,8 +181,6 @@ private:
 
     // Main ui color
     QColor m_uiColor;
-    // Secondary ui color
-    QColor m_contrastUiColor;
 
     // Outside selection opacity
     int m_opacity;

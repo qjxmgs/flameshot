@@ -31,6 +31,15 @@ void CaptureToolObjects::insert(int index,
     }
 }
 
+void CaptureToolObjects::reorder(int source, int destination, bool exchange)
+{
+    if (exchange) {
+        m_captureToolObjects.swapItemsAt(source, destination);
+    } else {
+        m_captureToolObjects.move(source, destination);
+    }
+}
+
 QPointer<CaptureTool> CaptureToolObjects::at(int index)
 {
     if (index >= 0 && index < m_captureToolObjects.size()) {

@@ -9,7 +9,7 @@
 #include <QWidget>
 
 class QLabel;
-class QListWidget;
+class LayerList;
 
 class UtilityPanel : public QWidget
 {
@@ -26,12 +26,12 @@ signals:
     void closeRequested();
     void layerChanged(int layer);
     void layerDeletionRequested(int layer);
+    void layerOrderRequested(int source, int destination, bool exchange);
 
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
 
 private:
-    QListWidget* m_captureTools;
+    LayerList* m_captureTools;
     QLabel* m_emptyLayers;
 };

@@ -5,6 +5,7 @@
 #include "capturetoolbutton.h"
 #include "utils/globalvalues.h"
 
+#include <QPixmap>
 #include <QRegion>
 #include <QtAlgorithms>
 #include <algorithm>
@@ -256,8 +257,10 @@ void ButtonHandler::updateScreenRegions(const QRect& rect)
 }
 
 void ButtonHandler::updatePosition(const QRect& selection,
-                                    const QRect& captureArea,
-                                    const QVector<QRect>& obstacles)
+                                   const QRect& captureArea,
+                                   const QVector<QRect>& obstacles,
+                                   const QPixmap& screenshot,
+                                   int outsideOpacity)
 {
     QRegion available;
     for (const QRect& screen : m_screenRegions) {
@@ -315,6 +318,8 @@ void ButtonHandler::updatePosition(const QRect& selection,
           return selection.intersects(QRect(button->pos(), QSize(size, size)));
       });
 
+    updateButtonBackdrops(selection, screenshot, outsideOpacity, size);
+
     for (auto* button : m_buttons) {
         if (!m_placedButtons.contains(button)) {
             button->hide();
@@ -322,6 +327,42 @@ void ButtonHandler::updatePosition(const QRect& selection,
     }
     if (m_showButtons) {
         show();
+    }
+}
+
+void ButtonHandler::updateButtonBackdrops(const QRect& selection,
+                                         const QPixmap& screenshot,
+                                         int outsideOpacity,
+                                         int buttonSize)
+{
+    if (m_screenshotKey != screenshot.cacheKey()) {
+        m_screenshotImage = screenshot.toImage();
+        m_screenshotKey = screenshot.cacheKey();
+    }
+
+    constexpr int lightBackdropThreshold = 112;
+    const int sampleOffset = buttonSize / 6;
+    const qreal scale = screenshot.devicePixelRatio();
+    const QRect sampleBounds = m_screenshotImage.rect();
+    for (auto* button : m_placedButtons) {
+        // Sample the area under the glyph after accounting for the selection shade.
+        const QPoint center = button->pos() + QPoint(buttonSize / 2, buttonSize / 2);
+        int brightness = 0;
+        int sampleCount = 0;
+        for (const int y : { -sampleOffset, 0, sampleOffset }) {
+            for (const int x : { -sampleOffset, 0, sampleOffset }) {
+                const QPoint point = center + QPoint(x, y);
+                const QPoint pixel = (point * scale);
+                if (sampleBounds.contains(pixel)) {
+                    const int gray = qGray(m_screenshotImage.pixel(pixel));
+                    brightness += selection.contains(point)
+                                    ? gray
+                                    : gray * (255 - outsideOpacity) / 255;
+                    ++sampleCount;
+                }
+            }
+        }
+        button->setDarkBackdrop(brightness <= lightBackdropThreshold * sampleCount);
     }
 }
 

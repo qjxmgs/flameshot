@@ -15,6 +15,7 @@ public:
     QList<QPointer<CaptureTool>> captureToolObjects();
     void append(const QPointer<CaptureTool>& captureTool);
     void insert(int index, const QPointer<CaptureTool>& captureTool);
+    void reorder(int source, int destination, bool exchange);
     void removeAt(int index);
     void clear();
     int size();

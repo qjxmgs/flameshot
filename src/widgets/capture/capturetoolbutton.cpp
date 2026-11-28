@@ -4,33 +4,35 @@
 #include "capturetoolbutton.h"
 #include "tools/capturetool.h"
 #include "tools/toolfactory.h"
-#include "utils/colorutils.h"
 #include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 
-#include <QApplication>
 #include <QIcon>
+#include <QImage>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPropertyAnimation>
-#include <QToolTip>
-
-#include <cmath>
 
 namespace {
-QColor blendColors(const QColor& from, const QColor& to, float amount)
+QColor glassShade(const QColor& theme, float lightness, int alpha = 255)
 {
-    return QColor::fromRgbF(std::lerp(from.redF(), to.redF(), amount),
-                            std::lerp(from.greenF(), to.greenF(), amount),
-                            std::lerp(from.blueF(), to.blueF(), amount));
+    return QColor::fromHslF(
+      theme.hslHueF(), theme.hslSaturationF(), lightness, alpha / 255.0f);
 }
 
-QString translucentColor(const QColor& color, int alpha)
+QPointF visibleGlyphCenter(const QPixmap& glyph)
 {
-    return QStringLiteral("rgba(%1, %2, %3, %4)")
-      .arg(color.red())
-      .arg(color.green())
-      .arg(color.blue())
-      .arg(alpha);
+    const QImage alpha = glyph.toImage().convertToFormat(QImage::Format_Alpha8);
+    QRect bounds;
+    for (int y = 0; y < alpha.height(); ++y) {
+        const auto* row = alpha.constScanLine(y);
+        for (int x = 0; x < alpha.width(); ++x) {
+            if (row[x] != 0) {
+                bounds |= QRect(x, y, 1, 1);
+            }
+        }
+    }
+    return QRectF(bounds).center() / glyph.devicePixelRatio();
 }
 } // namespace
 
@@ -42,11 +44,21 @@ CaptureToolButton::CaptureToolButton(const CaptureTool::Type t, QWidget* parent)
   , m_tool(nullptr)
   , m_buttonType(t)
   , m_emergeAnimation(nullptr)
-  , m_buttonColor(ConfigHandler().uiColor())
+  , m_themeColor(ConfigHandler().uiColor())
+  , m_activeColor(ConfigHandler().contrastUiColor())
 {
     setGraphicsEffect(nullptr);
+    setAttribute(Qt::WA_Hover);
     initButton();
-    updateIcon();
+    setIcon(m_tool->icon(Qt::white, true));
+
+    m_haloAnimation.setStartValue(0.0);
+    m_haloAnimation.setEndValue(360.0);
+    m_haloAnimation.setDuration(2600);
+    m_haloAnimation.setLoopCount(-1);
+    connect(&m_haloAnimation, &QVariantAnimation::valueChanged, this, [this] {
+        update();
+    });
 }
 
 CaptureToolButton::~CaptureToolButton()
@@ -101,21 +113,95 @@ void CaptureToolButton::initButton()
       QSize(GlobalValues::buttonBaseSize(), GlobalValues::buttonBaseSize()));
 }
 
-void CaptureToolButton::updateIcon()
-{
-    setIcon(icon());
-    setIconSize(size() * 0.6);
-}
-
 const QList<CaptureTool::Type>& CaptureToolButton::getIterableButtonTypes()
 {
     return iterableButtonTypes;
 }
 
-// get icon returns the icon for the type of button
-QIcon CaptureToolButton::icon() const
+void CaptureToolButton::paintEvent(QPaintEvent*)
 {
-    return m_tool->icon(m_buttonColor, true);
+    if (width() < 5 || height() < 5) {
+        return;
+    }
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    const bool hovered = underMouse();
+    const QColor& accent = m_active ? m_activeColor : m_themeColor;
+    const int extraTint = m_active ? 26 : hovered ? 14 : 0;
+    QLinearGradient glass(0, 0, 0, height());
+    glass.setColorAt(0, QColor(255, 255, 255, 26 + extraTint));
+    glass.setColorAt(1, glassShade(accent, 0.76f, 12 + extraTint));
+
+    painter.setBrush(glass);
+    if (m_active) {
+        const QRectF circle = QRectF(rect()).adjusted(2.2, 2.2, -2.2, -2.2);
+        QConicalGradient halo(circle.center(), m_haloAnimation.currentValue().toReal());
+        const QColor red(255, 75, 105);
+        halo.setStops({ { 0.00, red },
+                        { 0.16, QColor(255, 196, 68) },
+                        { 0.33, QColor(93, 239, 120) },
+                        { 0.50, QColor(67, 226, 255) },
+                        { 0.67, QColor(85, 117, 255) },
+                        { 0.84, QColor(232, 104, 255) },
+                        { 1.00, red } });
+
+        painter.setPen(Qt::NoPen);
+        painter.drawEllipse(circle);
+        painter.setBrush(Qt::NoBrush);
+        painter.setOpacity(0.24);
+        painter.setPen(QPen(QBrush(halo), 4.0));
+        painter.drawEllipse(circle);
+        painter.setOpacity(1.0);
+        painter.setPen(QPen(QBrush(halo), 1.9));
+        painter.drawEllipse(circle);
+    } else {
+        // The bright upper arc and tinted lower edge show the thickness of the glass.
+        QLinearGradient rim(0, 0, width(), height());
+        rim.setColorAt(0, glassShade(accent, m_darkBackdrop ? 0.92f : 0.77f, 240));
+        rim.setColorAt(0.52, glassShade(accent, m_darkBackdrop ? 0.73f : 0.59f, 175));
+        rim.setColorAt(1, glassShade(accent, m_darkBackdrop ? 0.59f : 0.33f, 235));
+        const qreal stroke = hovered ? 1.5 : 1.1;
+        const qreal inset = stroke / 2 + 0.3;
+        painter.setPen(QPen(QBrush(rim), stroke));
+        painter.drawEllipse(QRectF(rect()).adjusted(inset, inset, -inset, -inset));
+    }
+
+    QPixmap glyph = icon().pixmap(size() * 0.6, painter.device()->devicePixelRatioF());
+    if (!glyph.isNull()) {
+        // SVG view boxes can leave unequal margins around the visible paths.
+        if (m_glyphCacheKey != glyph.cacheKey()) {
+            m_glyphCenter = visibleGlyphCenter(glyph);
+            m_glyphCacheKey = glyph.cacheKey();
+        }
+        const QRectF glyphRect(QPointF(), glyph.deviceIndependentSize());
+        QPainter tint(&glyph);
+        tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        tint.fillRect(glyphRect, glassShade(m_themeColor, m_darkBackdrop ? 0.86f : 0.17f));
+        tint.end();
+        painter.drawPixmap(QRectF(rect()).center() - m_glyphCenter, glyph);
+    }
+}
+
+void CaptureToolButton::showEvent(QShowEvent* event)
+{
+    CaptureButton::showEvent(event);
+    if (m_active) {
+        if (m_haloAnimation.state() == QAbstractAnimation::Paused) {
+            m_haloAnimation.resume();
+        } else {
+            m_haloAnimation.start();
+        }
+    }
+}
+
+void CaptureToolButton::hideEvent(QHideEvent* event)
+{
+    if (m_haloAnimation.state() == QAbstractAnimation::Running) {
+        m_haloAnimation.pause();
+    }
+    CaptureButton::hideEvent(event);
 }
 
 void CaptureToolButton::mousePressEvent(QMouseEvent* e)
@@ -135,10 +221,6 @@ void CaptureToolButton::animatedShow()
     if (!isVisible()) {
         show();
         m_emergeAnimation->start();
-        connect(m_emergeAnimation,
-                &QPropertyAnimation::finished,
-                this,
-                [this]() { updateIcon(); });
     }
 }
 
@@ -147,34 +229,26 @@ CaptureTool* CaptureToolButton::tool() const
     return m_tool;
 }
 
-void CaptureToolButton::setColor(const QColor& c)
+void CaptureToolButton::setActive(bool active)
 {
-    m_buttonColor = c;
-    const QColor neutral = ColorUtils::colorIsDark(c) ? QColor(137, 134, 141)
-                                                    : QColor(209, 203, 212);
-    const QColor tint = blendColors(c, neutral, 0.65f);
-    const QColor highlight = blendColors(tint, Qt::white, 0.09f);
+    if (m_active == active) {
+        return;
+    }
+    m_active = active;
+    if (m_active && isVisible()) {
+        m_haloAnimation.start();
+    } else {
+        m_haloAnimation.stop();
+    }
+    update();
+}
 
-    const QString style = QStringLiteral(R"(
-        CaptureToolButton {
-            padding: 0;
-            border: 1px solid rgba(255, 255, 255, 68);
-            border-radius: %1px;
-            background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                        stop: 0 %2, stop: 1 %3);
-        }
-        CaptureToolButton:hover {
-            border-color: rgba(255, 255, 255, 96);
-            background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                        stop: 0 %4, stop: 1 %5);
-        }
-    )");
-    setStyleSheet(style.arg(QString::number(GlobalValues::buttonBaseSize() / 2),
-                            translucentColor(highlight, 219),
-                            translucentColor(tint, 204),
-                            translucentColor(highlight, 234),
-                            translucentColor(tint, 219)));
-    updateIcon();
+void CaptureToolButton::setDarkBackdrop(bool dark)
+{
+    if (m_darkBackdrop != dark) {
+        m_darkBackdrop = dark;
+        update();
+    }
 }
 
 static std::map<CaptureTool::Type, int> buttonTypeOrder

@@ -23,3 +23,21 @@ private:
     CaptureToolObjects m_captureToolObjectsBackup;
     CaptureWidget* m_captureWidget;
 };
+
+class LayerOrderCommand : public QUndoCommand
+{
+public:
+    LayerOrderCommand(CaptureWidget* captureWidget,
+                      int source,
+                      int destination,
+                      bool exchange);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    CaptureWidget* m_captureWidget;
+    int m_source;
+    int m_destination;
+    bool m_exchange;
+};
