@@ -2,21 +2,51 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "utilitypanel.h"
-#include "widgets/capture/capturewidget.h"
+#include "utils/pathinfo.h"
 
+#include <QApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QMouseEvent>
+#include <QPersistentModelIndex>
 #include <QPushButton>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QStyledItemDelegate>
+#include <QToolButton>
 #include <QVBoxLayout>
 
-UtilityPanel::UtilityPanel(CaptureWidget* captureWidget)
-  : QWidget(captureWidget)
+namespace {
+constexpr int deleteButtonSize = 26;
+constexpr int deleteInset = 4;
+constexpr int deleteColumnWidth = deleteButtonSize + 2 * deleteInset;
+
+class LayerItemDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter* painter,
+               const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override
+    {
+        QStyleOptionViewItem row(option);
+        initStyleOption(&row, index);
+        const auto* style = row.widget ? row.widget->style() : QApplication::style();
+        const QRect label = style->subElementRect(
+          QStyle::SE_ItemViewItemText, &row, row.widget);
+        row.text = row.fontMetrics.elidedText(
+          row.text, row.textElideMode, qMax(0, label.width() - deleteColumnWidth));
+        style->drawControl(QStyle::CE_ItemViewItem, &row, painter, row.widget);
+    }
+};
+}
+
+UtilityPanel::UtilityPanel(QWidget* parent)
+  : QWidget(parent)
   , m_captureTools(new QListWidget(this))
-  , m_buttonDelete(new QPushButton(this))
-  , m_buttonMoveUp(new QPushButton(this))
-  , m_buttonMoveDown(new QPushButton(this))
-  , m_captureWidget(captureWidget)
+  , m_emptyLayers(new QLabel(tr("No layers"), m_captureTools->viewport()))
 {
     setCursor(Qt::ArrowCursor);
 
@@ -39,122 +69,111 @@ UtilityPanel::UtilityPanel(CaptureWidget* captureWidget)
     header->addWidget(closeButton);
     layout->addLayout(header);
 
-    m_buttonDelete->setIcon(QIcon(iconPath + "delete.svg"));
-    m_buttonDelete->setToolTip(tr("Delete layer"));
-    m_buttonMoveUp->setIcon(QIcon(iconPath + "move_up.svg"));
-    m_buttonMoveUp->setToolTip(tr("Move layer up"));
-    m_buttonMoveDown->setIcon(QIcon(iconPath + "move_down.svg"));
-    m_buttonMoveDown->setToolTip(tr("Move layer down"));
-
-    auto* buttons = new QHBoxLayout();
-    buttons->setSpacing(6);
-    for (auto* button : { m_buttonDelete, m_buttonMoveUp, m_buttonMoveDown }) {
-        button->setDisabled(true);
-        button->setIconSize(QSize(16, 16));
-        button->setFixedSize(32, 28);
-        button->setAccessibleName(button->toolTip());
-        buttons->addWidget(button);
-    }
-    buttons->addStretch();
-    layout->addLayout(buttons);
-
     m_captureTools->setObjectName(QStringLiteral("captureLayers"));
     m_captureTools->setAccessibleName(title->text());
     m_captureTools->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_captureTools->setTextElideMode(Qt::ElideRight);
+    m_captureTools->setItemDelegate(new LayerItemDelegate(m_captureTools));
+    m_captureTools->viewport()->installEventFilter(this);
     layout->addWidget(m_captureTools, 1);
 
-    connect(m_captureTools,
-            &QListWidget::currentRowChanged,
-            this,
-            &UtilityPanel::onCurrentRowChanged);
-    connect(m_buttonDelete,
-            &QPushButton::clicked,
-            this,
-            &UtilityPanel::slotButtonDelete);
-    connect(m_buttonMoveUp,
-            &QPushButton::clicked,
-            this,
-            &UtilityPanel::slotUpClicked);
-    connect(m_buttonMoveDown,
-            &QPushButton::clicked,
-            this,
-            &UtilityPanel::slotDownClicked);
+    m_emptyLayers->move(13, 7);
+    m_emptyLayers->adjustSize();
+    m_emptyLayers->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+    connect(m_captureTools, &QListWidget::currentRowChanged, this, [this] {
+        emit layerChanged(activeLayerIndex());
+    });
     connect(closeButton,
             &QPushButton::clicked,
             this,
             &UtilityPanel::closeRequested);
 }
+
 void UtilityPanel::fillCaptureTools(
   const QList<QPointer<CaptureTool>>& captureToolObjects)
 {
-    int currentSelection = m_captureTools->currentRow();
+    const int currentSelection = m_captureTools->currentRow();
+    auto* scrollBar = m_captureTools->verticalScrollBar();
+    const int scrollPosition = scrollBar->value();
+    const QSignalBlocker blocker(m_captureTools);
     m_captureTools->clear();
-    m_captureTools->addItem(captureToolObjects.isEmpty() ? tr("No layers")
-                                                       : tr("Clear selection"));
+    m_emptyLayers->setVisible(captureToolObjects.isEmpty());
 
-    for (auto toolItem : captureToolObjects) {
+    const QIcon deleteIcon(QStringLiteral(":/img/material/red/delete.svg"));
+    for (const auto& toolItem : captureToolObjects) {
         auto* item = new QListWidgetItem(
           toolItem->icon(QColor("#1b1e25"), false), toolItem->info());
         item->setToolTip(item->text());
         m_captureTools->addItem(item);
+
+        auto* action = new QWidget(m_captureTools);
+        auto* row = new QHBoxLayout(action);
+        row->setContentsMargins(0, 0, deleteInset, 0);
+        row->addStretch();
+
+        auto* button = new QToolButton(action);
+        button->setObjectName(QStringLiteral("captureLayerDelete"));
+        button->setIcon(deleteIcon);
+        button->setIconSize(QSize(16, 16));
+        button->setFixedSize(deleteButtonSize, deleteButtonSize);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFocusPolicy(Qt::TabFocus);
+        button->setToolTip(tr("Delete layer"));
+        button->setAccessibleName(button->toolTip());
+        button->setAccessibleDescription(item->text());
+        row->addWidget(button, 0, Qt::AlignVCenter);
+        m_captureTools->setItemWidget(item, action);
+
+        const QPersistentModelIndex index(m_captureTools->indexFromItem(item));
+        connect(button, &QToolButton::clicked, this, [this, index] {
+            if (index.isValid()) {
+                emit layerDeletionRequested(index.row());
+            }
+        });
     }
-    if (currentSelection >= 0 && currentSelection < m_captureTools->count()) {
-        m_captureTools->setCurrentRow(currentSelection);
+    if (currentSelection >= 0) {
+        m_captureTools->setCurrentRow(
+          qMin(currentSelection, m_captureTools->count() - 1));
+    }
+    if (scrollPosition > 0) {
+        m_captureTools->doItemsLayout();
+        scrollBar->setValue(scrollPosition);
     }
 }
 
 void UtilityPanel::setActiveLayer(int index)
 {
     Q_ASSERT(index >= -1);
-    m_captureTools->setCurrentRow(index + 1);
+    m_captureTools->setCurrentRow(index);
 }
 
-int UtilityPanel::activeLayerIndex()
+int UtilityPanel::activeLayerIndex() const
 {
-    return m_captureTools->currentRow() >= 0 ? m_captureTools->currentRow() - 1
-                                             : -1;
+    return m_captureTools->currentRow();
 }
 
-void UtilityPanel::onCurrentRowChanged(int currentRow)
+bool UtilityPanel::eventFilter(QObject* watched, QEvent* event)
 {
-    m_buttonDelete->setDisabled(currentRow <= 0);
-    m_buttonMoveDown->setDisabled(currentRow <= 0 ||
-                                  currentRow + 1 == m_captureTools->count());
-    m_buttonMoveUp->setDisabled(currentRow <= 1);
-
-    emit layerChanged(activeLayerIndex());
-}
-
-void UtilityPanel::slotUpClicked(bool clicked)
-{
-    Q_UNUSED(clicked);
-    // Row zero clears the layer selection.
-    int toolRow = m_captureTools->currentRow() - 1;
-    m_captureTools->setCurrentRow(toolRow);
-    emit moveUpClicked(toolRow);
-}
-
-void UtilityPanel::slotDownClicked(bool clicked)
-{
-    Q_UNUSED(clicked);
-    // Row zero clears the layer selection.
-    int toolRow = m_captureTools->currentRow() - 1;
-    m_captureTools->setCurrentRow(toolRow + 2);
-    emit moveDownClicked(toolRow);
-}
-
-void UtilityPanel::slotButtonDelete(bool clicked)
-{
-    Q_UNUSED(clicked)
-    int currentRow = m_captureTools->currentRow();
-    if (currentRow > 0) {
-        m_captureWidget->removeToolObject(currentRow);
-        if (currentRow >= m_captureTools->count()) {
-            currentRow = m_captureTools->count() - 1;
+    if (event->type() == QEvent::MouseButtonPress &&
+        watched == m_captureTools->viewport()) {
+        auto* mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::LeftButton &&
+            !m_captureTools->itemAt(mouse->position().toPoint())) {
+            setActiveLayer(-1);
+            mouse->accept();
+            return true;
         }
-    } else {
-        currentRow = 0;
     }
-    m_captureTools->setCurrentRow(currentRow);
+    return QWidget::eventFilter(watched, event);
+}
+
+void UtilityPanel::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        setActiveLayer(-1);
+        event->accept();
+    } else {
+        QWidget::mousePressEvent(event);
+    }
 }

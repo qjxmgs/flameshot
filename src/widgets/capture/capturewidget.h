@@ -87,8 +87,6 @@ private slots:
     void setDrawColor(const QColor& c);
     void onToolSizeChanged(int size);
     void updateActiveLayer(int layer);
-    void onMoveCaptureToolUp(int captureToolIndex);
-    void onMoveCaptureToolDown(int captureToolIndex);
     void selectAll();
     void xywhTick();
     void onDisplayGridChanged(bool display);
@@ -97,7 +95,6 @@ private slots:
     void startColorGrab();
 
 public:
-    void removeToolObject(int index = -1);
     void showxywh();
 
 protected:
@@ -116,9 +113,11 @@ protected:
 
 private:
     void pushObjectsStateToUndoStack();
+    void finishLayerEdit();
+    void removeToolObject(int index);
     void releaseActiveTool();
     void uncheckActiveTool();
-    int selectToolItemAtPos(const QPoint& pos);
+    void selectToolItemAtPos(const QPoint& pos);
     void showColorPicker(const QPoint& pos);
     void applyPickerColor(const QColor& color);
     bool startDrawObjectTool(const QPoint& pos);

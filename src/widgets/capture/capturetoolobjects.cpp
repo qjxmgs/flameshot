@@ -3,6 +3,9 @@
 
 #include "capturetoolobjects.h"
 
+#include <QImage>
+#include <QPainter>
+
 #define SEARCH_RADIUS_NEAR 3
 #define SEARCH_RADIUS_FAR 5
 #define SEARCH_RADIUS_TEXT_HANDICAP 5
@@ -15,7 +18,6 @@ void CaptureToolObjects::append(const QPointer<CaptureTool>& captureTool)
 {
     if (!captureTool.isNull()) {
         m_captureToolObjects.append(captureTool->copy(captureTool->parent()));
-        m_imageCache.clear();
     }
 }
 
@@ -26,7 +28,6 @@ void CaptureToolObjects::insert(int index,
         index <= m_captureToolObjects.size()) {
         m_captureToolObjects.insert(index,
                                     captureTool->copy(captureTool->parent()));
-        m_imageCache.clear();
     }
 }
 
@@ -57,85 +58,51 @@ void CaptureToolObjects::removeAt(int index)
 {
     if (index >= 0 && index < m_captureToolObjects.size()) {
         m_captureToolObjects.removeAt(index);
-        m_imageCache.clear();
     }
 }
 
 int CaptureToolObjects::find(const QPoint& pos, QSize captureSize)
 {
-    if (m_captureToolObjects.empty()) {
-        return -1;
-    }
-    QPixmap pixmap(captureSize);
-    pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
-    // first attempt to find at exact position
-    int radius = SEARCH_RADIUS_NEAR;
-    int index = findWithRadius(painter, pixmap, pos, radius);
-    if (-1 == index) {
-        // second attempt to find at position with radius
-        radius = SEARCH_RADIUS_FAR;
-        pixmap.fill(Qt::transparent);
-        index = findWithRadius(painter, pixmap, pos, radius);
-    }
-    return index;
+    const QRect canvas(QPoint(), captureSize);
+    const int index = findWithRadius(pos, canvas, SEARCH_RADIUS_NEAR);
+    return index >= 0 ? index : findWithRadius(pos, canvas, SEARCH_RADIUS_FAR);
 }
 
-int CaptureToolObjects::findWithRadius(QPainter& painter,
-                                       QPixmap& pixmap,
-                                       const QPoint& pos,
+int CaptureToolObjects::findWithRadius(const QPoint& pos,
+                                       const QRect& canvas,
                                        int radius)
 {
-    int index = m_captureToolObjects.size() - 1;
-    bool useCache = true;
-    m_imageCache.clear();
-    if (m_imageCache.size() != m_captureToolObjects.size() && index >= 0) {
-        // TODO - is not optimal and cache will be used just after first tool
-        // object selecting
-        m_imageCache.clear();
-        useCache = false;
-    }
-    for (; index >= 0; --index) {
-        int currentRadius = radius;
-        QImage image;
-        auto toolItem = m_captureToolObjects.at(index);
-        if (useCache) {
-            image = m_imageCache.at(index);
-        } else {
-            // create transparent image in memory and draw toolItem on it
-            toolItem->drawSearchArea(painter, pixmap);
-
-            // get color at mouse clicked position in area +/- currentRadius
-            image = pixmap.toImage();
-            m_imageCache.insert(0, image);
+    for (int index = m_captureToolObjects.size() - 1; index >= 0; --index) {
+        const auto& tool = m_captureToolObjects.at(index);
+        const bool isText = tool->type() == CaptureTool::TYPE_TEXT;
+        if (isText && radius == SEARCH_RADIUS_FAR) {
+            continue;
+        }
+        const int reach = isText ? radius + SEARCH_RADIUS_TEXT_HANDICAP : radius;
+        const QPoint offset(reach, reach);
+        const QRect sampleRect = canvas.intersected(QRect(pos - offset, pos + offset));
+        if (sampleRect.isEmpty()) {
+            continue;
         }
 
-        if (toolItem->type() == CaptureTool::TYPE_TEXT) {
-            if (currentRadius > SEARCH_RADIUS_NEAR) {
-                // Text already has a big currentRadius and no need to search
-                // with a bit bigger currentRadius than
-                // SEARCH_RADIUS_TEXT_HANDICAP + SEARCH_RADIUS_NEAR
-                continue;
-            }
+        // Sample only the area around the click and keep each layer independent.
+        QPixmap sample(sampleRect.size());
+        sample.fill(Qt::transparent);
+        QPainter painter(&sample);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.translate(-sampleRect.topLeft());
+        tool->drawSearchArea(painter, sample);
+        painter.end();
 
-            // Text has spaces inside to need to take a bigger currentRadius for
-            // text objects search
-            currentRadius += SEARCH_RADIUS_TEXT_HANDICAP;
-        }
-
-        for (int x = pos.x() - currentRadius; x <= pos.x() + currentRadius;
-             ++x) {
-            for (int y = pos.y() - currentRadius; y <= pos.y() + currentRadius;
-                 ++y) {
-                QRgb rgb = image.pixel(x, y);
-                if (rgb != 0) {
-                    // object was found, return it index (layer index)
+        const QImage image = sample.toImage();
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (qAlpha(image.pixel(x, y)) != 0) {
                     return index;
                 }
             }
         }
     }
-    // no object at current pos found
     return -1;
 }
 

@@ -4,6 +4,7 @@
 #include "capturetoolbutton.h"
 #include "tools/capturetool.h"
 #include "tools/toolfactory.h"
+#include "utils/colorutils.h"
 #include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 
@@ -13,15 +14,37 @@
 #include <QPropertyAnimation>
 #include <QToolTip>
 
+#include <cmath>
+
+namespace {
+QColor blendColors(const QColor& from, const QColor& to, float amount)
+{
+    return QColor::fromRgbF(std::lerp(from.redF(), to.redF(), amount),
+                            std::lerp(from.greenF(), to.greenF(), amount),
+                            std::lerp(from.blueF(), to.blueF(), amount));
+}
+
+QString translucentColor(const QColor& color, int alpha)
+{
+    return QStringLiteral("rgba(%1, %2, %3, %4)")
+      .arg(color.red())
+      .arg(color.green())
+      .arg(color.blue())
+      .arg(alpha);
+}
+} // namespace
+
 // Button represents a single button of the capture widget, it can enable
 // multiple functionality.
 
 CaptureToolButton::CaptureToolButton(const CaptureTool::Type t, QWidget* parent)
   : CaptureButton(parent)
-  , m_buttonType(t)
   , m_tool(nullptr)
+  , m_buttonType(t)
   , m_emergeAnimation(nullptr)
+  , m_buttonColor(ConfigHandler().uiColor())
 {
+    setGraphicsEffect(nullptr);
     initButton();
     updateIcon();
 }
@@ -59,8 +82,11 @@ void CaptureToolButton::initButton()
       ConfigHandler().shortcut(QVariant::fromValue(m_buttonType).toString());
     if (m_buttonType == CaptureTool::TYPE_COPY &&
         ConfigHandler().copyOnDoubleClick()) {
-        tooltip += QStringLiteral(" (%1Left Double-Click)")
-                     .arg(shortcut.isEmpty() ? QString() : shortcut + " or ");
+        const QString doubleClick = tr("Double-click with the left mouse button");
+        const QString gesture = shortcut.isEmpty()
+                                  ? doubleClick
+                                  : tr("%1 or %2").arg(shortcut, doubleClick);
+        tooltip += QStringLiteral(" (%1)").arg(gesture);
     } else if (!shortcut.isEmpty()) {
         tooltip += QStringLiteral(" (%1)").arg(shortcut);
     }
@@ -89,7 +115,7 @@ const QList<CaptureTool::Type>& CaptureToolButton::getIterableButtonTypes()
 // get icon returns the icon for the type of button
 QIcon CaptureToolButton::icon() const
 {
-    return m_tool->icon(m_mainColor, true);
+    return m_tool->icon(m_buttonColor, true);
 }
 
 void CaptureToolButton::mousePressEvent(QMouseEvent* e)
@@ -123,12 +149,33 @@ CaptureTool* CaptureToolButton::tool() const
 
 void CaptureToolButton::setColor(const QColor& c)
 {
-    m_mainColor = c;
-    CaptureButton::setColor(c);
+    m_buttonColor = c;
+    const QColor neutral = ColorUtils::colorIsDark(c) ? QColor(137, 134, 141)
+                                                    : QColor(209, 203, 212);
+    const QColor tint = blendColors(c, neutral, 0.65f);
+    const QColor highlight = blendColors(tint, Qt::white, 0.09f);
+
+    const QString style = QStringLiteral(R"(
+        CaptureToolButton {
+            padding: 0;
+            border: 1px solid rgba(255, 255, 255, 68);
+            border-radius: %1px;
+            background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                        stop: 0 %2, stop: 1 %3);
+        }
+        CaptureToolButton:hover {
+            border-color: rgba(255, 255, 255, 96);
+            background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                        stop: 0 %4, stop: 1 %5);
+        }
+    )");
+    setStyleSheet(style.arg(QString::number(GlobalValues::buttonBaseSize() / 2),
+                            translucentColor(highlight, 219),
+                            translucentColor(tint, 204),
+                            translucentColor(highlight, 234),
+                            translucentColor(tint, 219)));
     updateIcon();
 }
-
-QColor CaptureToolButton::m_mainColor;
 
 static std::map<CaptureTool::Type, int> buttonTypeOrder
 {

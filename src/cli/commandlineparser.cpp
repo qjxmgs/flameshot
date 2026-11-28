@@ -8,7 +8,10 @@
 #include <QTextStream>
 
 CommandLineParser::CommandLineParser()
-  : m_description(qApp->applicationName())
+  : m_versionOption({ "v", "version" },
+                    QObject::tr("Displays version information"))
+  , m_helpOption({ "h", "help" }, QObject::tr("Displays this help"))
+  , m_description(qApp->applicationName())
 {}
 
 namespace {
@@ -16,12 +19,6 @@ namespace {
 AbstractLogger out =
   AbstractLogger::info(AbstractLogger::Stdout).enableMessageHeader(false);
 AbstractLogger err = AbstractLogger::error(AbstractLogger::Stderr);
-
-auto versionOption =
-  CommandOption({ "v", "version" },
-                QStringLiteral("Displays version information"));
-auto helpOption =
-  CommandOption({ "h", "help" }, QStringLiteral("Displays this help"));
 
 QString optionsToString(const QList<CommandOption>& options,
                         const QList<CommandArgument>& subcommands)
@@ -100,7 +97,7 @@ bool CommandLineParser::processArgs(const QStringList& args,
         --actualIt;
     } else {
         ok = false;
-        err << QStringLiteral("'%1' is not a valid argument.").arg(argument);
+        err << QObject::tr("'%1' is not a valid argument.").arg(argument);
     }
     return ok;
 }
@@ -122,7 +119,7 @@ bool CommandLineParser::processOptions(const QStringList& args,
     bool isDoubleDashed = arg.startsWith(QLatin1String("--"));
     ok = isDoubleDashed ? arg.length() > 3 : arg.length() == 2;
     if (!ok) {
-        err << QStringLiteral("the option %1 has a wrong format.").arg(arg);
+        err << QObject::tr("the option %1 has a wrong format.").arg(arg);
         return ok;
     }
     arg = isDoubleDashed ? arg.remove(0, 2) : arg.remove(0, 1);
@@ -140,8 +137,8 @@ bool CommandLineParser::processOptions(const QStringList& args,
         if (argName.isEmpty()) {
             argName = qApp->applicationName();
         }
-        err << QStringLiteral("the option '%1' is not a valid option "
-                              "for the argument '%2'.")
+        err << QObject::tr("the option '%1' is not a valid option "
+                           "for the argument '%2'.")
                  .arg(arg, argName);
         ok = false;
         return ok;
@@ -150,8 +147,8 @@ bool CommandLineParser::processOptions(const QStringList& args,
     CommandOption option = *optionIt;
     bool requiresValue = !(option.valueName().isEmpty());
     if (!requiresValue && equalsPos != -1) {
-        err << QStringLiteral("the option '%1' contains a '=' and it doesn't "
-                              "require a value.")
+        err << QObject::tr("the option '%1' contains a '=' and it doesn't "
+                           "require a value.")
                  .arg(arg);
         ok = false;
         return ok;
@@ -160,7 +157,7 @@ bool CommandLineParser::processOptions(const QStringList& args,
         if (actualIt + 1 != args.cend()) {
             ++actualIt;
         } else {
-            err << QStringLiteral("Expected value after the option '%1'.")
+            err << QObject::tr("Expected value after the option '%1'.")
                      .arg(arg);
             ok = false;
             return ok;
@@ -192,14 +189,14 @@ bool CommandLineParser::parse(const QStringList& args)
     Node* actualNode = &m_parseTree;
     auto it = ++args.cbegin();
     // check  version option
-    QStringList dashedVersion = versionOption.dashedNames();
+    QStringList dashedVersion = m_versionOption.dashedNames();
     if (m_withVersion && args.length() > 1 &&
         dashedVersion.contains(args.at(1))) {
         if (args.length() == 2) {
             printVersion();
-            m_foundOptions << versionOption;
+            m_foundOptions << m_versionOption;
         } else {
-            err << "Invalid arguments after the version option.";
+            err << QObject::tr("Invalid arguments after the version option.");
             ok = false;
         }
         return ok;
@@ -227,13 +224,13 @@ bool CommandLineParser::parse(const QStringList& args)
 CommandOption CommandLineParser::addVersionOption()
 {
     m_withVersion = true;
-    return versionOption;
+    return m_versionOption;
 }
 
 CommandOption CommandLineParser::addHelpOption()
 {
     m_withHelp = true;
-    return helpOption;
+    return m_helpOption;
 }
 
 bool CommandLineParser::AddArgument(const CommandArgument& arg,
@@ -342,10 +339,10 @@ void CommandLineParser::printHelp(QStringList args, const Node* node)
     }
     auto modifiedOptions = node->options;
     if (m_withHelp) {
-        modifiedOptions << helpOption;
+        modifiedOptions << m_helpOption;
     }
     if (m_withVersion && node == &m_parseTree) {
-        modifiedOptions << versionOption;
+        modifiedOptions << m_versionOption;
     }
     helpText += optionsToString(modifiedOptions, subcommands);
     // print it
@@ -393,15 +390,15 @@ bool CommandLineParser::processIfOptionIsHelp(
   Node*& actualNode)
 {
     bool ok = true;
-    auto dashedHelpNames = helpOption.dashedNames();
+    auto dashedHelpNames = m_helpOption.dashedNames();
     if (m_withHelp && actualIt != args.cend() &&
         dashedHelpNames.contains(*actualIt)) {
         if (actualIt + 1 == args.cend()) {
-            m_foundOptions << helpOption;
+            m_foundOptions << m_helpOption;
             printHelp(args, actualNode);
             actualIt++;
         } else {
-            err << "Invalid arguments after the help option.";
+            err << QObject::tr("Invalid arguments after the help option.");
             ok = false;
         }
     }

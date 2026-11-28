@@ -111,10 +111,12 @@ QSharedMemory* guiMutexLock()
 
 void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
 {
-    bool foundTranslation;
+    const QString uiLanguage = ConfigHandler().uiLanguage();
+    const QStringList translationPaths = PathInfo::translationsPaths();
+    bool foundTranslation = false;
     // Configure translations
-    for (const QString& path : PathInfo::translationsPaths()) {
-        if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
+    for (const QString& path : translationPaths) {
+        if (uiLanguage == QStringLiteral("auto")) {
             // Load language, which was detected from the system
             foundTranslation =
               translator.load(QLocale(),
@@ -138,7 +140,7 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
             // Load language from settings
             foundTranslation =
               translator.load(QStringLiteral("Internationalization_") +
-                                ConfigHandler().uiLanguage(),
+                                uiLanguage,
                               path);
         }
         if (foundTranslation) {
@@ -146,7 +148,7 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
         }
     }
     if (!foundTranslation) {
-        if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
+        if (uiLanguage == QStringLiteral("auto")) {
             QLocale l;
             qWarning() << QStringLiteral(
                             "No Flameshot translation found for %1")
@@ -154,30 +156,30 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
         } else {
             qWarning() << QStringLiteral(
                             "No Flameshot translation found for %1")
-                            .arg(ConfigHandler().uiLanguage());
+                            .arg(uiLanguage);
         }
     }
 
-    if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
+    QStringList qtTranslationPaths = translationPaths;
+    qtTranslationPaths.append(QLibraryInfo::path(QLibraryInfo::TranslationsPath));
+    qtTranslationPaths.removeDuplicates();
+    for (const QString& path : qtTranslationPaths) {
         foundTranslation =
-          qtTranslator.load(QLocale::system(),
-                            "qt",
-                            "_",
-                            QLibraryInfo::path(QLibraryInfo::TranslationsPath));
-    } else {
-        foundTranslation = qtTranslator.load(
-          QStringLiteral("qt_") + ConfigHandler().uiLanguage(),
-
-          QLibraryInfo::path(QLibraryInfo::TranslationsPath));
+          uiLanguage == QStringLiteral("auto")
+            ? qtTranslator.load(QLocale::system(), "qt", "_", path)
+            : qtTranslator.load(QStringLiteral("qt_") + uiLanguage, path);
+        if (foundTranslation) {
+            break;
+        }
     }
     if (!foundTranslation) {
-        if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
+        if (uiLanguage == QStringLiteral("auto")) {
             qWarning() << QStringLiteral("No Qt translation found for %1")
                             .arg(QLocale::languageToString(
                               QLocale::system().language()));
         } else {
             qWarning() << QStringLiteral("No Qt translation found for %1")
-                            .arg(ConfigHandler().uiLanguage());
+                            .arg(uiLanguage);
         }
     }
 
@@ -397,14 +399,9 @@ int main(int argc, char* argv[])
     const QString pathErr =
       QObject::tr("Invalid path, must be an existing directory or a new file "
                   "in an existing directory");
-    auto pathChecker = [pathErr](const QString& pathValue) -> bool {
-        QFileInfo fileInfo(pathValue);
-        if (fileInfo.isDir() || fileInfo.dir().exists()) {
-            return true;
-        } else {
-            AbstractLogger::error() << QObject::tr(pathErr.toLatin1().data());
-            return false;
-        }
+    auto pathChecker = [](const QString& pathValue) -> bool {
+        const QFileInfo fileInfo(pathValue);
+        return fileInfo.isDir() || fileInfo.dir().exists();
     };
 
     const QString booleanErr =
@@ -643,8 +640,7 @@ int main(int argc, char* argv[])
             AbstractLogger err = AbstractLogger::error(AbstractLogger::Stderr);
             bool ok = ConfigHandler().checkForErrors(&err);
             if (ok) {
-                AbstractLogger::info()
-                  << QStringLiteral("No errors detected.\n");
+                AbstractLogger::info() << QObject::tr("No errors detected.");
                 goto finish;
             } else {
                 return 1;
@@ -673,8 +669,8 @@ int main(int argc, char* argv[])
                 config.setFilenamePattern(newFilename);
                 FileNameHandler fh;
                 QTextStream(stdout)
-                  << QStringLiteral("The new pattern is '%1'\n"
-                                    "Parsed pattern example: %2\n")
+                  << QObject::tr("The new pattern is '%1'\n"
+                                 "Parsed pattern example: %2\n")
                        .arg(newFilename, fh.parsedPattern());
             }
             if (tray) {

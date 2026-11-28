@@ -27,20 +27,21 @@
 namespace {
 
 #if defined(Q_OS_WIN)
-QMap<QString, QString> catIconNames({ { "Graphics", "image.svg" },
-                                      { "Utility", "apps.svg" } });
+QMap<QString, QString> catIconNames(
+  { { QT_TRANSLATE_NOOP("AppLauncherWidget", "Graphics"), "image.svg" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Utility"), "apps.svg" } });
 }
 #else
 QMap<QString, QString> catIconNames(
-  { { "Multimedia", "applications-multimedia" },
-    { "Development", "applications-development" },
-    { "Graphics", "applications-graphics" },
-    { "Network", "preferences-system-network" },
-    { "Office", "applications-office" },
-    { "Science", "applications-science" },
-    { "Settings", "preferences-desktop" },
-    { "System", "preferences-system" },
-    { "Utility", "applications-utilities" } });
+  { { QT_TRANSLATE_NOOP("AppLauncherWidget", "Multimedia"), "applications-multimedia" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Development"), "applications-development" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Graphics"), "applications-graphics" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Network"), "preferences-system-network" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Office"), "applications-office" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Science"), "applications-science" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Settings"), "preferences-desktop" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "System"), "preferences-system" },
+    { QT_TRANSLATE_NOOP("AppLauncherWidget", "Utility"), "applications-utilities" } });
 }
 #endif
 
@@ -244,9 +245,10 @@ void AppLauncherWidget::initListWidget()
         m_tabWidget->addTab(
           itemsWidget, QIcon::fromTheme(iconName), QLatin1String(""));
 #endif
-        m_tabWidget->setTabToolTip(m_tabWidget->count(), cat);
+        const int tabIndex = m_tabWidget->count() - 1;
+        m_tabWidget->setTabToolTip(tabIndex, tr(cat.toLatin1().constData()));
         if (cat == QLatin1String("Graphics")) {
-            m_tabWidget->setCurrentIndex(m_tabWidget->count() - 1);
+            m_tabWidget->setCurrentIndex(tabIndex);
         }
     }
 }

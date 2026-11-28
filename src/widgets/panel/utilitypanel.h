@@ -8,39 +8,30 @@
 #include <QPointer>
 #include <QWidget>
 
+class QLabel;
 class QListWidget;
-class QPushButton;
-class CaptureWidget;
 
 class UtilityPanel : public QWidget
 {
     Q_OBJECT
 public:
-    explicit UtilityPanel(CaptureWidget* captureWidget);
+    explicit UtilityPanel(QWidget* parent = nullptr);
 
     void fillCaptureTools(
       const QList<QPointer<CaptureTool>>& captureToolObjectsHistory);
     void setActiveLayer(int index);
-    int activeLayerIndex();
+    int activeLayerIndex() const;
 
 signals:
     void closeRequested();
     void layerChanged(int layer);
-    void moveUpClicked(int currentRow);
-    void moveDownClicked(int currentRow);
+    void layerDeletionRequested(int layer);
 
-public slots:
-    void slotButtonDelete(bool clicked);
-    void onCurrentRowChanged(int currentRow);
-
-private slots:
-    void slotUpClicked(bool clicked);
-    void slotDownClicked(bool clicked);
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
 
 private:
     QListWidget* m_captureTools;
-    QPushButton* m_buttonDelete;
-    QPushButton* m_buttonMoveUp;
-    QPushButton* m_buttonMoveDown;
-    CaptureWidget* m_captureWidget;
+    QLabel* m_emptyLayers;
 };

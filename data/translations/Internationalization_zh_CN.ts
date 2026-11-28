@@ -2,6 +2,21 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
 <context>
+    <name>AbstractLogger</name>
+    <message>
+        <source>Flameshot Info</source>
+        <translation>Flameshot 消息</translation>
+    </message>
+    <message>
+        <source>Flameshot Warning</source>
+        <translation>Flameshot 警告</translation>
+    </message>
+    <message>
+        <source>Flameshot Error</source>
+        <translation>Flameshot 错误</translation>
+    </message>
+</context>
+<context>
     <name>AbstractWidgetList</name>
     <message>
         <location filename="../../build/_deps/qtcolorwidgets-src/src/QtColorWidgets/abstract_widget_list.cpp" line="52"/>
@@ -53,6 +68,42 @@
 <context>
     <name>AppLauncherWidget</name>
     <message>
+        <source>Multimedia</source>
+        <translation>多媒体</translation>
+    </message>
+    <message>
+        <source>Development</source>
+        <translation>开发</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>图形</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>网络</translation>
+    </message>
+    <message>
+        <source>Office</source>
+        <translation>办公</translation>
+    </message>
+    <message>
+        <source>Science</source>
+        <translation>科学</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>系统</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>实用工具</translation>
+    </message>
+    <message>
         <location filename="../../src/tools/launcher/applauncherwidget.cpp" line="51"/>
         <source>Open With</source>
         <translation>用...打开</translation>
@@ -95,6 +146,21 @@
         <location filename="../../src/tools/arrow/arrowtool.cpp" line="88"/>
         <source>Set the Arrow as the paint tool</source>
         <translation>选择箭头作为绘画工具</translation>
+    </message>
+    <message>
+        <location filename="../../src/tools/arrow/arrowtool.cpp" line="209"/>
+        <source>Arrow style:</source>
+        <translation>箭头样式：</translation>
+    </message>
+    <message>
+        <location filename="../../src/tools/arrow/arrowtool.cpp" line="212"/>
+        <source>Default</source>
+        <translation>默认</translation>
+    </message>
+    <message>
+        <location filename="../../src/tools/arrow/arrowtool.cpp" line="213"/>
+        <source>Curved</source>
+        <translation>曲线</translation>
     </message>
 </context>
 <context>
@@ -609,6 +675,16 @@ Please solve them manually in the configuration file.</source>
         <source>Details</source>
         <translation>细节</translation>
     </message>
+    <message>
+        <location filename="../../src/config/configresolver.cpp" line="61"/>
+        <source>This setting has a bad value.</source>
+        <translation>此设置的值无效。</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/configresolver.cpp" line="77"/>
+        <source>This setting is unrecognized.</source>
+        <translation>无法识别此设置。</translation>
+    </message>
 </context>
 <context>
     <name>ConfigWindow</name>
@@ -861,6 +937,11 @@ Please solve them manually in the configuration file.</source>
         <location filename="../../src/core/flameshotdaemon.cpp" line="468"/>
         <source>Unable to connect via DBus</source>
         <translation>无法使用 DBus 连接</translation>
+    </message>
+    <message>
+        <location filename="../../src/core/flameshotdaemon.h" line="41"/>
+        <source>Flameshot Info</source>
+        <translation>Flameshot 消息</translation>
     </message>
 </context>
 <context>
@@ -1486,6 +1567,46 @@ Please solve them manually in the configuration file.</source>
         <source>Close flameshot when idle</source>
         <translation>空闲时关闭 Flameshot</translation>
     </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="675"/>
+        <source>Default (PNG)</source>
+        <translation>默认（PNG）</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="988"/>
+        <source>Draw outline around circle counter</source>
+        <translation>为圆形编号添加描边</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="990"/>
+        <source>Draw a contrasting ring around the counter bubble so it stays visible on any background</source>
+        <translation>在圆形编号外绘制对比色描边，使编号在各种背景上都清晰可见。</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="1058"/>
+        <source>Capture active monitor in X11 and Windows (skip monitor selection)</source>
+        <translation>截取光标所在的显示器（X11 和 Windows，跳过显示器选择）</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="1061"/>
+        <source>Automatically capture the monitor where the cursor is located instead of showing the monitor selection dialog. This feature is not supported on macOS and Wayland.</source>
+        <translation>自动截取光标所在的显示器，跳过显示器选择窗口。适用于 X11 和 Windows。</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="1082"/>
+        <source>Use native fullscreen for capture overlay</source>
+        <translation>截图界面使用系统原生全屏</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="1084"/>
+        <source>Use macOS native fullscreen mode for the capture overlay. When disabled (default), the overlay avoids the fullscreen desktop animation.</source>
+        <translation>使用 macOS 原生全屏模式显示截图界面。此选项默认关闭，以跳过全屏桌面动画。</translation>
+    </message>
+    <message>
+        <location filename="../../src/config/generalconf.cpp" line="1105"/>
+        <source>Use legacy X11 screenshot method</source>
+        <translation>使用旧版 X11 截图方式</translation>
+    </message>
 </context>
 <context>
     <name>HistoryWidget</name>
@@ -1877,6 +1998,13 @@ Click to select</source>
         <translation>显示器 %1: %2
 点击以选择</translation>
     </message>
+    <message>
+        <location filename="../../src/utils/monitorpreview.cpp" line="45"/>
+        <source>Monitor %1: %2
+Click or press %1 to select</source>
+        <translation>显示器 %1：%2
+单击或按 %1 键选择</translation>
+    </message>
 </context>
 <context>
     <name>MoveTool</name>
@@ -1959,6 +2087,11 @@ Click to select</source>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
+    <message>
+        <location filename="../../src/tools/pin/pinwidget.cpp" line="43"/>
+        <source>Pinned screenshot</source>
+        <translation>置顶截图</translation>
+    </message>
 </context>
 <context>
     <name>PixelateTool</name>
@@ -2003,6 +2136,18 @@ Click to select</source>
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>The new pattern is &apos;%1&apos;
+Parsed pattern example: %2
+</source>
+        <translation>新的文件名格式为“%1”
+生成示例：%2
+</translation>
+    </message>
+    <message>
+        <source>No errors detected.</source>
+        <translation>未发现配置错误。</translation>
+    </message>
     <message>
         <location filename="../../src/utils/screenshotsaver.cpp" line="369"/>
         <source>Save Error</source>
@@ -2421,6 +2566,51 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
         <source>Change the tool&apos;s thickness</source>
         <translation type="vanished">改变工具的厚度</translation>
     </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="11"/>
+        <source>Displays version information</source>
+        <translation>显示版本信息</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="12"/>
+        <source>Displays this help</source>
+        <translation>显示此帮助</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="99"/>
+        <source>&apos;%1&apos; is not a valid argument.</source>
+        <translation>“%1”不是有效的参数。</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="121"/>
+        <source>the option %1 has a wrong format.</source>
+        <translation>选项 %1 的格式有误。</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="139"/>
+        <source>the option &apos;%1&apos; is not a valid option for the argument &apos;%2&apos;.</source>
+        <translation>参数“%2”不支持选项“%1”。</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="149"/>
+        <source>the option &apos;%1&apos; contains a &apos;=&apos; and it doesn&apos;t require a value.</source>
+        <translation>选项“%1”无需赋值，请去掉等号和等号后的内容。</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="159"/>
+        <source>Expected value after the option &apos;%1&apos;.</source>
+        <translation>请在选项“%1”后提供一个值。</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="198"/>
+        <source>Invalid arguments after the version option.</source>
+        <translation>版本选项后有无效参数。</translation>
+    </message>
+    <message>
+        <location filename="../../src/cli/commandlineparser.cpp" line="400"/>
+        <source>Invalid arguments after the help option.</source>
+        <translation>帮助选项后有无效参数。</translation>
+    </message>
 </context>
 <context>
     <name>RectangleTool</name>
@@ -2594,6 +2784,26 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
         <location filename="../../src/utils/screengrabber.cpp" line="587"/>
         <source>Scaling screenshot to: %1 %2</source>
         <translation>正在将截图缩放至：%1 %2</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/screengrabber.cpp" line="150"/>
+        <source>The `org.freedesktop.portal.Screenshot` request failed: %1</source>
+        <translation>截图服务 org.freedesktop.portal.Screenshot 请求失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/screengrabber.cpp" line="163"/>
+        <source>The xdg-desktop-portal backend did not respond If you are on wayland make sure an xdg-desktop-portal backend for your desktop is installed and properly configured.
+&#32;
+If on X11 enable Legacy X11 method in the General Settings</source>
+        <translation>xdg-desktop-portal 后端未响应。
+
+如果使用 Wayland，请确认已安装并正确配置适用于当前桌面环境的 xdg-desktop-portal 后端。
+如果使用 X11，请在「常规」中启用「使用旧版 X11 截图方式」。</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/screengrabber.cpp" line="212"/>
+        <source>Screenshot portal unavailable, using direct X11 capture</source>
+        <translation>截图门户服务不可用，正在直接通过 X11 截图。</translation>
     </message>
 </context>
 <context>
@@ -3432,6 +3642,11 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
         <source>Flameshot must be restarted to apply these changes!</source>
         <translation>必须重启Flameshot后才能应用这些改动！</translation>
     </message>
+    <message>
+        <location filename="../../src/config/visualseditor.cpp" line="154"/>
+        <source>System default</source>
+        <translation>跟随系统</translation>
+    </message>
 </context>
 <context>
     <name>color_widgets::ColorDialog</name>
@@ -3637,6 +3852,85 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
     <message>
         <source>Could not capture the screen for color sampling.</source>
         <translation>无法捕获屏幕进行取色。</translation>
+    </message>
+</context>
+<context>
+    <name>CaptureToolButton</name>
+    <message>
+        <location filename="../../src/widgets/capture/capturetoolbutton.cpp" line="62"/>
+        <source>Double-click with the left mouse button</source>
+        <translation>双击鼠标左键</translation>
+    </message>
+    <message>
+        <location filename="../../src/widgets/capture/capturetoolbutton.cpp" line="64"/>
+        <source>%1 or %2</source>
+        <translation>%1 或 %2</translation>
+    </message>
+</context>
+<context>
+    <name>ImageLabel</name>
+    <message>
+        <location filename="../../src/widgets/imagelabel.cpp" line="29"/>
+        <source>%1x%2 px</source>
+        <translation>%1 × %2 像素</translation>
+    </message>
+</context>
+<context>
+    <name>ValueHandler</name>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="70"/>
+        <source>true or false</source>
+        <translation>true（启用）或 false（关闭）</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="91"/>
+        <source>string</source>
+        <translation>文本</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="151"/>
+        <source>color name or hex value</source>
+        <translation>颜色名称或十六进制色值</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="177"/>
+        <source>number between %1 and %2</source>
+        <translation>%1 到 %2 之间的数字</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="203"/>
+        <source>number &gt;= %1</source>
+        <translation>大于或等于 %1 的数字</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="228"/>
+        <source>keyboard shortcut</source>
+        <translation>键盘快捷键</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="279"/>
+        <source>existing directory</source>
+        <translation>已存在的目录</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="302"/>
+        <source>please edit using the GUI</source>
+        <translation>请在设置界面中修改</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="358"/>
+        <source>please don&apos;t edit by hand</source>
+        <translation>请在设置界面中修改</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="459"/>
+        <source>list of at least %1 colors separated by commas</source>
+        <translation>至少 %1 个颜色值，用逗号分隔</translation>
+    </message>
+    <message>
+        <location filename="../../src/utils/valuehandler.cpp" line="520"/>
+        <source>supported image extension</source>
+        <translation>受支持的图像扩展名</translation>
     </message>
 </context>
 </TS>

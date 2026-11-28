@@ -13,6 +13,7 @@ ConfigErrorDetails::ConfigErrorDetails(QWidget* parent)
     // Generate error log message
     QString str;
     AbstractLogger stream(str, AbstractLogger::Error);
+    stream.enableMessageHeader(false);
     ConfigHandler().checkForErrors(&stream);
 
     // Set up dialog

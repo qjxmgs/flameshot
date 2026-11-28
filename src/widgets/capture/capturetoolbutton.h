@@ -48,7 +48,7 @@ private:
 
     QPropertyAnimation* m_emergeAnimation;
 
-    static QColor m_mainColor;
+    QColor m_buttonColor;
 
     void initButton();
     void updateIcon();

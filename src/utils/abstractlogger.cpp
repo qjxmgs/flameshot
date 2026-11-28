@@ -1,6 +1,7 @@
 #include "abstractlogger.h"
 #include "utils/systemnotification.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <cassert>
 
@@ -120,6 +121,16 @@ QString AbstractLogger::messageHeader(Channel channel, Target target)
     if (!m_enableMessageHeader) {
         return "";
     }
+    if (target == Notification) {
+        switch (channel) {
+            case Info:
+                return QCoreApplication::translate("AbstractLogger", "Flameshot Info");
+            case Warning:
+                return QCoreApplication::translate("AbstractLogger", "Flameshot Warning");
+            case Error:
+                return QCoreApplication::translate("AbstractLogger", "Flameshot Error");
+        }
+    }
     QString messageChannel;
     if (channel == Info) {
         messageChannel = "info";
@@ -129,10 +140,5 @@ QString AbstractLogger::messageHeader(Channel channel, Target target)
         messageChannel = "error";
     }
 
-    if (target == Notification) {
-        messageChannel[0] = messageChannel[0].toUpper();
-        return "Flameshot " + messageChannel;
-    } else {
-        return "flameshot: " + messageChannel + ": ";
-    }
+    return "flameshot: " + messageChannel + ": ";
 }

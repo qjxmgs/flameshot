@@ -5,6 +5,7 @@
 #include "widgets/colorpickerwidget.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QImageWriter>
 #include <QKeySequence>
@@ -66,7 +67,7 @@ QVariant Bool::fallback()
 
 QString Bool::expected()
 {
-    return QStringLiteral("true or false");
+    return QCoreApplication::translate("ValueHandler", "true or false");
 }
 
 // STRING
@@ -87,7 +88,7 @@ QVariant String::fallback()
 
 QString String::expected()
 {
-    return QStringLiteral("string");
+    return QCoreApplication::translate("ValueHandler", "string");
 }
 
 // COLOR
@@ -147,7 +148,7 @@ QVariant Color::representation(const QVariant& val)
 
 QString Color::expected()
 {
-    return QStringLiteral("color name or hex value");
+    return QCoreApplication::translate("ValueHandler", "color name or hex value");
 }
 
 // BOUNDED INT
@@ -173,7 +174,8 @@ QVariant BoundedInt::fallback()
 
 QString BoundedInt::expected()
 {
-    return QStringLiteral("number between %1 and %2").arg(m_min, m_max);
+    return QCoreApplication::translate("ValueHandler", "number between %1 and %2")
+      .arg(m_min, m_max);
 }
 
 // LOWER BOUNDED INT
@@ -198,7 +200,7 @@ QVariant LowerBoundedInt::fallback()
 
 QString LowerBoundedInt::expected()
 {
-    return QStringLiteral("number >= %1").arg(m_min);
+    return QCoreApplication::translate("ValueHandler", "number >= %1").arg(m_min);
 }
 
 // KEY SEQUENCE
@@ -223,7 +225,7 @@ QVariant KeySequence::fallback()
 
 QString KeySequence::expected()
 {
-    return QStringLiteral("keyboard shortcut");
+    return QCoreApplication::translate("ValueHandler", "keyboard shortcut");
 }
 
 QVariant KeySequence::representation(const QVariant& val)
@@ -274,7 +276,7 @@ QVariant ExistingDir::fallback()
 
 QString ExistingDir::expected()
 {
-    return QStringLiteral("existing directory");
+    return QCoreApplication::translate("ValueHandler", "existing directory");
 }
 
 // FILENAME PATTERN
@@ -297,7 +299,7 @@ QVariant FilenamePattern::process(const QVariant& val)
 
 QString FilenamePattern::expected()
 {
-    return QStringLiteral("please edit using the GUI");
+    return QCoreApplication::translate("ValueHandler", "please edit using the GUI");
 }
 
 // BUTTON LIST
@@ -353,7 +355,7 @@ QVariant ButtonList::representation(const QVariant& val)
 
 QString ButtonList::expected()
 {
-    return QStringLiteral("please don't edit by hand");
+    return QCoreApplication::translate("ValueHandler", "please don't edit by hand");
 }
 
 QList<CaptureTool::Type> ButtonList::fromIntList(const QList<int>& l)
@@ -454,8 +456,8 @@ QVariant UserColors::fallback()
 
 QString UserColors::expected()
 {
-    return QStringLiteral(
-             "list of at least %1 colors separated by commas")
+    return QCoreApplication::translate(
+             "ValueHandler", "list of at least %1 colors separated by commas")
       .arg(m_min - 1);
 }
 
@@ -515,7 +517,7 @@ QVariant SaveFileExtension::process(const QVariant& val)
 
 QString SaveFileExtension::expected()
 {
-    return QStringLiteral("supported image extension");
+    return QCoreApplication::translate("ValueHandler", "supported image extension");
 }
 
 // REGION

@@ -40,10 +40,9 @@ void VisualsEditor::updateComponents()
     m_opacityValue->setText(QString::number(m_opacitySlider->value()) + "%");
 
     const auto language = config.value("uiLanguage").toString();
-    if (m_selectTranslation->currentIndex() !=
-        m_selectTranslation->findText(language)) {
-        m_selectTranslation->setCurrentIndex(
-          m_selectTranslation->findText(language));
+    const int index = m_selectTranslation->findData(language);
+    if (m_selectTranslation->currentIndex() != index) {
+        m_selectTranslation->setCurrentIndex(index);
     }
 }
 
@@ -155,22 +154,25 @@ void VisualsEditor::initTranslations()
         }
     }
     translations.sort();
-    translations.push_front(QStringLiteral("auto"));
-    m_selectTranslation->addItems(translations);
+    m_selectTranslation->addItem(tr("System default"), QStringLiteral("auto"));
+    for (const QString& language : translations) {
+        m_selectTranslation->addItem(language, language);
+    }
 
     QString language = ConfigHandler().value("uiLanguage").toString();
     m_selectTranslation->setCurrentIndex(
-      m_selectTranslation->findText(language));
+      m_selectTranslation->findData(language));
 
-    // textActivated only fires once the user has actually picked an item
+    // activated only fires once the user has actually picked an item
     // (popup click, or Enter on a completed match) - unlike
     // currentTextChanged, which the now-editable/filterable combobox would
     // otherwise emit on every keystroke while typing to search.
     connect(m_selectTranslation,
-            &QComboBox::textActivated,
+            &QComboBox::activated,
             this,
-            [this](const QString& text) {
-                ConfigHandler().setUiLanguage(text);
+            [this](int index) {
+                ConfigHandler().setUiLanguage(
+                  m_selectTranslation->itemData(index).toString());
                 // TODO: Retranslate UI without restart
                 QMessageBox::information(
                   this,

@@ -38,6 +38,8 @@ public:
 private:
     bool m_withHelp = false;
     bool m_withVersion = false;
+    CommandOption m_versionOption;
+    CommandOption m_helpOption;
     QString m_description;
     QString m_generalErrorMessage;
 

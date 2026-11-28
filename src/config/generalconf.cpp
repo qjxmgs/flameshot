@@ -672,6 +672,7 @@ void GeneralConf::initSaveSettings()
     extensionLayout->addWidget(
       new QLabel(tr("Preferred save file extension:")));
     m_setSaveAsFileExtension = new QComboBox(this);
+    m_setSaveAsFileExtension->setPlaceholderText(tr("Default (PNG)"));
 
     QStringList imageFormatList;
     for (const auto& mimeType : QImageWriter::supportedImageFormats())

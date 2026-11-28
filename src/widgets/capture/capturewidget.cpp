@@ -39,6 +39,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QWindow>
 
 #if !defined(DISABLE_UPDATE_CHECKER)
@@ -839,28 +840,24 @@ void CaptureWidget::pushObjectsStateToUndoStack()
     m_captureToolObjectsBackup.clear();
 }
 
-int CaptureWidget::selectToolItemAtPos(const QPoint& pos)
+void CaptureWidget::selectToolItemAtPos(const QPoint& pos)
 {
-    // Try to select existing tool, "-1" - no active tool
-    int activeLayerIndex = -1;
-    auto selectionMouseSide = m_selection->getMouseSide(pos);
-    if (m_activeButton.isNull() &&
-        m_captureToolObjects.captureToolObjects().size() > 0 &&
-        (selectionMouseSide == SelectionWidget::NO_SIDE ||
-         selectionMouseSide == SelectionWidget::CENTER)) {
-        auto toolItem = activeToolObject();
-        if (!toolItem ||
-            (toolItem && !toolItem->boundingRect().contains(pos))) {
-            activeLayerIndex = m_captureToolObjects.find(pos, size());
-            int oldToolSize = m_context.toolSize;
-            m_layersPanel->setActiveLayer(activeLayerIndex);
-            drawObjectSelection();
-            if (oldToolSize != m_context.toolSize) {
-                emit toolSizeChanged(m_context.toolSize);
-            }
-        }
+    const auto side = m_selection->getMouseSide(pos);
+    if (m_activeButton ||
+        (side != SelectionWidget::NO_SIDE && side != SelectionWidget::CENTER)) {
+        return;
     }
-    return activeLayerIndex;
+
+    const int layer = m_captureToolObjects.find(pos, size());
+    if (layer == m_layersPanel->activeLayerIndex()) {
+        return;
+    }
+
+    const int oldToolSize = m_context.toolSize;
+    m_layersPanel->setActiveLayer(layer);
+    if (oldToolSize != m_context.toolSize) {
+        emit toolSizeChanged(m_context.toolSize);
+    }
 }
 
 void CaptureWidget::mousePressEvent(QMouseEvent* e)
@@ -1239,13 +1236,9 @@ void CaptureWidget::initPanels()
             this,
             &CaptureWidget::updateActiveLayer);
     connect(m_layersPanel,
-            &UtilityPanel::moveUpClicked,
+            &UtilityPanel::layerDeletionRequested,
             this,
-            &CaptureWidget::onMoveCaptureToolUp);
-    connect(m_layersPanel,
-            &UtilityPanel::moveDownClicked,
-            this,
-            &CaptureWidget::onMoveCaptureToolDown);
+            &CaptureWidget::removeToolObject);
 
     m_toolSettings = new SidePanelWidget(this);
     m_toolSettingsScroll = makePanel(m_toolSettings);
@@ -1667,7 +1660,7 @@ void CaptureWidget::setDrawColor(const QColor& c)
     }
 }
 
-void CaptureWidget::updateActiveLayer(int layer)
+void CaptureWidget::finishLayerEdit()
 {
     // TODO - refactor this part, make all objects to work with
     // m_activeTool->isChanged() and remove m_existingObjectIsChanged
@@ -1686,29 +1679,14 @@ void CaptureWidget::updateActiveLayer(int layer)
         m_existingObjectIsChanged = false;
         pushObjectsStateToUndoStack();
     }
+}
+
+void CaptureWidget::updateActiveLayer(int layer)
+{
+    finishLayerEdit();
     drawToolsData();
     drawObjectSelection();
     updateSelectionState();
-}
-
-void CaptureWidget::onMoveCaptureToolUp(int captureToolIndex)
-{
-    m_captureToolObjectsBackup = m_captureToolObjects;
-    pushObjectsStateToUndoStack();
-    auto tool = m_captureToolObjects.at(captureToolIndex);
-    m_captureToolObjects.removeAt(captureToolIndex);
-    m_captureToolObjects.insert(captureToolIndex - 1, tool);
-    updateLayersPanel();
-}
-
-void CaptureWidget::onMoveCaptureToolDown(int captureToolIndex)
-{
-    m_captureToolObjectsBackup = m_captureToolObjects;
-    pushObjectsStateToUndoStack();
-    auto tool = m_captureToolObjects.at(captureToolIndex);
-    m_captureToolObjects.removeAt(captureToolIndex);
-    m_captureToolObjects.insert(captureToolIndex + 1, tool);
-    updateLayersPanel();
 }
 
 void CaptureWidget::selectAll()
@@ -1722,33 +1700,38 @@ void CaptureWidget::selectAll()
 
 void CaptureWidget::removeToolObject(int index)
 {
-    --index;
-    if (index >= 0 && index < m_captureToolObjects.size()) {
-        // in case this tool is circle counter
-        const CaptureTool::Type currentToolType =
-          m_captureToolObjects.at(index)->type();
-        m_captureToolObjectsBackup = m_captureToolObjects;
-        update(
-          paddedUpdateRect(m_captureToolObjects.at(index)->boundingRect()));
-        if (currentToolType == CaptureTool::TYPE_CIRCLECOUNT) {
-            int removedCircleCount = m_captureToolObjects.at(index)->count();
-            --m_context.circleCount;
-            // Decrement circle counter numbers starting from deleted circle
-            for (int cnt = 0; cnt < m_captureToolObjects.size(); cnt++) {
-                auto toolItem = m_captureToolObjects.at(cnt);
-                if (toolItem->type() != CaptureTool::TYPE_CIRCLECOUNT) {
-                    continue;
-                }
-                auto circleTool = m_captureToolObjects.at(cnt);
-                if (circleTool->count() >= removedCircleCount) {
-                    circleTool->setCount(circleTool->count() - 1);
-                }
+    if (index < 0 || index >= m_captureToolObjects.size()) {
+        return;
+    }
+
+    const int oldToolSize = m_context.toolSize;
+    finishLayerEdit();
+
+    const auto removed = m_captureToolObjects.at(index);
+    const bool isCounter = removed->type() == CaptureTool::TYPE_CIRCLECOUNT;
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    m_captureToolObjects.removeAt(index);
+    update(paddedUpdateRect(removed->boundingRect()));
+
+    if (isCounter) {
+        for (const auto& tool : m_captureToolObjects.captureToolObjects()) {
+            if (tool->type() == CaptureTool::TYPE_CIRCLECOUNT &&
+                tool->count() > removed->count()) {
+                tool->setCount(tool->count() - 1);
             }
         }
-        m_captureToolObjects.removeAt(index);
-        pushObjectsStateToUndoStack();
-        drawToolsData();
-        updateLayersPanel();
+        restoreCircleCountState();
+    }
+
+    const int selected = m_layersPanel->activeLayerIndex();
+    if (selected > index || selected == m_captureToolObjects.size()) {
+        const QSignalBlocker blocker(m_layersPanel);
+        m_layersPanel->setActiveLayer(selected - 1);
+    }
+
+    pushObjectsStateToUndoStack();
+    if (oldToolSize != m_context.toolSize) {
+        emit toolSizeChanged(m_context.toolSize);
     }
 }
 
@@ -1828,12 +1811,7 @@ void CaptureWidget::initShortcuts()
 
 void CaptureWidget::deleteCurrentTool()
 {
-    int oldToolSize = m_context.toolSize;
-    m_layersPanel->slotButtonDelete(true);
-    drawObjectSelection();
-    if (oldToolSize != m_context.toolSize) {
-        emit toolSizeChanged(m_context.toolSize);
-    }
+    removeToolObject(m_layersPanel->activeLayerIndex());
 }
 
 void CaptureWidget::updateSizeIndicator()
@@ -2084,9 +2062,9 @@ void CaptureWidget::setCaptureToolObjects(
 {
     // Used for undo/redo
     m_captureToolObjects = captureToolObjects;
-    drawToolsData();
     updateLayersPanel();
-    drawObjectSelection();
+    drawToolsData();
+    updateSelectionState();
 }
 
 void CaptureWidget::undo()
