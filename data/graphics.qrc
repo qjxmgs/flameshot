@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>capturepanels.qss</file>
+        <file>colorpicker.qss</file>
         <file>img/app/org.flameshot.Flameshot.svg</file>
         <file>img/app/flameshot.svg</file>
         <file>img/app/org.flameshot.Flameshot.png</file>

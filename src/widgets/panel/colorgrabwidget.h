@@ -1,20 +1,21 @@
 #pragma once
 
+#include <QImage>
+#include <QPointer>
 #include <QWidget>
 
-class SidePanelWidget;
 class OverlayMessage;
 
 class ColorGrabWidget : public QWidget
 {
     Q_OBJECT
 public:
-    ColorGrabWidget(QPixmap* p, QWidget* parent = nullptr);
+    ColorGrabWidget(const QPixmap& frame, QWidget* source, OverlayMessage* overlay = nullptr);
+    ~ColorGrabWidget() override;
 
     void startGrabbing();
 
 signals:
-    void colorUpdated(const QColor& color);
     void colorGrabbed(const QColor& color);
     void grabAborted();
 
@@ -24,15 +25,18 @@ private:
     void showEvent(QShowEvent* event) override;
 
     QPoint cursorPos() const;
+    QPoint imagePoint(const QPoint& globalPosition) const;
     QColor getColorAtPoint(const QPoint& point) const;
     void setExtraZoomActive(bool active);
     void setMagnifierActive(bool active);
     void updateWidget();
-    void finalize();
+    void finalize(const QColor& color = {});
+    void stopGrabbing();
 
-    QPixmap* m_pixmap;
+    QImage m_frame;
     QImage m_previewImage;
-    QColor m_color;
+    QPointer<OverlayMessage> m_overlay;
+    bool m_grabbing{ false };
 
     bool m_mousePressReceived;
     bool m_extraZoomActive;

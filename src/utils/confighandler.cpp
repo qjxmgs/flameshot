@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "confighandler.h"
+
+#include <QLockFile>
 #include "tools/capturetool.h"
 #include "utils/abstractlogger.h"
 #include "utils/valuehandler.h"
@@ -125,7 +127,7 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
     OPTION("drawRectangleSize"           ,LowerBoundedInt    ( 1, 1          )),
     OPTION("drawMarkerSize"              ,LowerBoundedInt    ( 1, 5          )),
     OPTION("drawColor"                   ,Color              ( Qt::red       )),
-    OPTION("userColors"                  ,UserColors         ( 3, 17         )),
+    OPTION("userColors"                  ,UserColors         ( 3             )),
     OPTION("ignoreUpdateToVersion"       ,String             ( ""            )),
     OPTION("keepOpenAppLauncher"         ,Bool               ( false         )),
     OPTION("fontFamily"                  ,String             ( ""            )),
@@ -266,6 +268,37 @@ ConfigHandler* ConfigHandler::getInstance()
 {
     static ConfigHandler config;
     return &config;
+}
+
+bool ConfigHandler::editUserColors(
+  const std::function<bool(QVector<QColor>&)>& edit)
+{
+    QLockFile lock(configFilePath() + QStringLiteral(".presets.lock"));
+    if (hasError() || !lock.tryLock(300)) {
+        return false;
+    }
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        return false;
+    }
+    auto colors = userColors();
+    for (QColor& color : colors) {
+        color = color.toRgb();
+    }
+    if (!edit(colors) || hasError()) {
+        return false;
+    }
+    if (colors.size() == 2 && colors.at(0).isValid() && colors.at(1).isValid()) {
+        colors.prepend(QColor());
+    }
+    setUserColors(colors);
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        return false;
+    }
+    lock.unlock();
+    emit getInstance()->userColorsChanged();
+    return true;
 }
 
 // SPECIAL CASES

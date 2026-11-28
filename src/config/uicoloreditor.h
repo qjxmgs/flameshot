@@ -3,14 +3,13 @@
 
 #pragma once
 
-#include "QtColorWidgets/color_wheel.hpp"
-
 #include <QWidget>
 #include <array>
 
 class QGridLayout;
 class QLineEdit;
 class QToolButton;
+class ColorPickerWidget;
 
 class UIcolorEditor : public QWidget
 {
@@ -34,7 +33,7 @@ private:
     void saveColor(ColorRole role);
 
     ColorRole m_activeRole = Main;
-    color_widgets::ColorWheel* m_colorWheel;
+    ColorPickerWidget* m_picker;
     std::array<QColor, ColorRoleCount> m_colors;
     std::array<QToolButton*, ColorRoleCount> m_swatches;
     std::array<QLineEdit*, ColorRoleCount> m_hexFields;

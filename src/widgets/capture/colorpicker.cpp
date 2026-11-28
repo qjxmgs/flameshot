@@ -1,51 +1,30 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "colorpicker.h"
-#include "utils/confighandler.h"
-
-#include <QMouseEvent>
-#include <QPainter>
+#include "widgets/colorpickerwidget.h"
 
 ColorPicker::ColorPicker(QWidget* parent)
-  : ColorPickerWidget(parent)
+  : QScrollArea(parent)
+  , m_picker(new ColorPickerWidget())
 {
-    setMouseTracking(true);
-
-    ConfigHandler config;
-    QColor drawColor = config.drawColor();
-    for (int i = 0; i < m_colorList.size(); ++i) {
-        if (m_colorList.at(i) == drawColor) {
-            m_selectedIndex = i;
-            m_lastIndex = i;
-            break;
-        }
-    }
-}
-void ColorPicker::setNewColor()
-{
-    emit colorSelected(m_colorList.at(m_selectedIndex));
+    setFrameShape(QFrame::NoFrame);
+    setAttribute(Qt::WA_NoMousePropagation);
+    setCursor(Qt::ArrowCursor);
+    setWidgetResizable(true);
+    setWidget(m_picker);
+    viewport()->setAutoFillBackground(false);
+    m_picker->setAutoFillBackground(false);
 }
 
-void ColorPicker::mouseMoveEvent(QMouseEvent* e)
+void ColorPicker::showAt(const QPoint& position)
 {
-    for (int i = 0; i < m_colorList.size(); ++i) {
-        if (m_colorAreaList.at(i).contains(e->pos())) {
-            m_selectedIndex = i;
-            update(m_colorAreaList.at(i) + QMargins(10, 10, 10, 10));
-            update(m_colorAreaList.at(m_lastIndex) + QMargins(10, 10, 10, 10));
-            m_lastIndex = i;
-            break;
-        }
-    }
-}
-
-void ColorPicker::showEvent(QShowEvent* event)
-{
-    grabMouse();
-}
-
-void ColorPicker::hideEvent(QHideEvent* event)
-{
-    releaseMouse();
+    const QSize bounds = parentWidget()->size();
+    const int desiredWidth = qMin(ColorPickerWidget::preferredWidth, bounds.width());
+    const int desiredHeight = m_picker->heightForWidth(desiredWidth);
+    resize(desiredWidth, qMin(bounds.height(), desiredHeight));
+    move(qBound(0, position.x() - width() / 2, bounds.width() - width()),
+         qBound(0, position.y() - height() / 2, bounds.height() - height()));
+    raise();
+    show();
 }

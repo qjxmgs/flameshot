@@ -3,17 +3,12 @@
 
 #pragma once
 
-#include "QtColorWidgets/color_wheel.hpp"
 #include <QPointer>
 #include <QSpinBox>
 #include <QWidget>
 
 class QVBoxLayout;
-class QPushButton;
-class QLabel;
-class QLineEdit;
-class ColorGrabWidget;
-class QColorPickingEventFilter;
+class ColorPickerWidget;
 class QSlider;
 class QCheckBox;
 
@@ -23,46 +18,26 @@ class SidePanelWidget : public QWidget
 {
     Q_OBJECT
 
-    friend class QColorPickingEventFilter;
-
 public:
-    explicit SidePanelWidget(QPixmap* p, QWidget* parent = nullptr);
+    explicit SidePanelWidget(QWidget* parent = nullptr);
     [[nodiscard]] QWidget* toolWidget() const;
     void setToolWidget(QWidget* widget);
 
 signals:
     void colorChanged(const QColor& color);
     void toolSizeChanged(int size);
-    void colorGrabActiveChanged(bool active);
+    void grabRequested();
     void displayGridChanged(bool display);
     void gridSizeChanged(int size);
 
 public slots:
     void onToolSizeChanged(int tool);
     void onColorChanged(const QColor& color);
-    void startColorGrab();
-
-private slots:
-    void onColorGrabFinished(const QColor& color);
-    void onColorGrabAborted();
-    void onTemporaryColorUpdated(const QColor& color);
 
 private:
-    void updateColorNoWheel(const QColor& color);
-
-    bool eventFilter(QObject* obj, QEvent* event) override;
-    void hideEvent(QHideEvent* event) override;
-
     QVBoxLayout* m_layout;
     QPointer<QWidget> m_toolWidget;
-    QPushButton* m_colorGrabButton;
-    QPointer<ColorGrabWidget> m_colorGrabber;
-    color_widgets::ColorWheel* m_colorWheel;
-    QLabel* m_colorLabel;
-    QLineEdit* m_colorHex;
-    QPixmap* m_pixmap;
-    QColor m_color;
-    QColor m_revertColor;
+    ColorPickerWidget* m_picker;
     QSpinBox* m_toolSizeSpin;
     QSlider* m_toolSizeSlider;
     int m_toolSize{};

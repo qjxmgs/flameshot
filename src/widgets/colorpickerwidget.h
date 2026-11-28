@@ -3,31 +3,63 @@
 
 #pragma once
 
+#include <QColor>
+#include <QVector>
 #include <QWidget>
+
+class ColorPlane;
+class PresetList;
+class QLabel;
+class QLineEdit;
+class QPushButton;
 
 class ColorPickerWidget : public QWidget
 {
     Q_OBJECT
-public:
-    explicit ColorPickerWidget(QWidget* parent = nullptr);
 
+public:
+    static constexpr int preferredWidth = 264;
+
+    explicit ColorPickerWidget(QWidget* parent = nullptr, bool managePresets = false);
+    void setColor(const QColor& color);
+    void setAccent(const QColor& color);
+    void grabDesktopColor();
     static const QVector<QColor>& getDefaultSmallColorPalette();
     static const QVector<QColor>& getDefaultLargeColorPalette();
-    void updateWidget();
-    void updateSelection(int index);
+
+signals:
+    void colorPreviewed(const QColor& color);
+    void colorSelected(const QColor& color);
+    void grabRequested();
 
 protected:
-    void paintEvent(QPaintEvent* event) override;
-    void repaint(int i, QPainter& painter);
-
-    int m_colorAreaSize;
-    int m_selectedIndex, m_lastIndex;
-    QVector<QRect> m_colorAreaList;
-    QVector<QColor> m_colorList;
-
-    QColor m_uiColor;
+    bool eventFilter(QObject* object, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
-    void initColorPicker();
-    static QVector<QColor> defaultSmallColorPalette, defaultLargeColorPalette;
+    void refreshColor();
+    void refreshPresets();
+    bool commitHex();
+    void applyColor(const QColor& color);
+    void addPreset();
+    void replacePreset();
+    void deletePreset();
+    void movePreset(int source, int target, int dropZone);
+    void selectPreset(int row);
+    void updatePresetActions();
+
+    ColorPlane* m_plane;
+    PresetList* m_presets;
+    QLabel* m_chip;
+    QLineEdit* m_hex;
+    QPushButton* m_grab;
+    QPushButton* m_add;
+    QPushButton* m_replace{ nullptr };
+    QPushButton* m_delete{ nullptr };
+    QLabel* m_status;
+    QColor m_color;
+    QColor m_presetToEdit;
+    QColor m_accent;
+    QVector<QColor> m_colors;
+    bool m_grabbingDesktop{ false };
 };

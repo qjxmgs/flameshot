@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "widgets/capture/capturetoolbutton.h"
 
 #include <QSettings>
@@ -73,6 +75,7 @@ public:
     // NOTE: When adding new options, make sure to add an entry in
     // recognizedGeneralOptions in the cpp file.
     CONFIG_GETTER_SETTER(userColors, setUserColors, QVector<QColor>);
+    bool editUserColors(const std::function<bool(QVector<QColor>&)>& edit);
     CONFIG_GETTER_SETTER(savePath, setSavePath, QString)
     CONFIG_GETTER_SETTER(savePathFixed, setSavePathFixed, bool)
     CONFIG_GETTER_SETTER(uiLanguage, setUiLanguage, QString)
@@ -198,6 +201,7 @@ public:
     QString errorMessage() const;
 
 signals:
+    void userColorsChanged();
     void error() const;
     void errorResolved() const;
     void fileChanged() const;

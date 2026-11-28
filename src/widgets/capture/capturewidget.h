@@ -36,6 +36,7 @@ class QShortcut;
 class QNetworkAccessManager;
 class QNetworkReply;
 class ColorPicker;
+class ColorGrabWidget;
 class NotifierBox;
 class HoverEventFilter;
 #if !defined(DISABLE_UPDATE_CHECKER)
@@ -119,6 +120,7 @@ private:
     void uncheckActiveTool();
     int selectToolItemAtPos(const QPoint& pos);
     void showColorPicker(const QPoint& pos);
+    void applyPickerColor(const QColor& color);
     bool startDrawObjectTool(const QPoint& pos);
     QPointer<CaptureTool> activeToolObject();
     void initContext(bool fullscreen, const CaptureRequest& req);
@@ -127,6 +129,10 @@ private:
     void updatePanelLayout();
     void updateToolButtonPositions();
     QRect visibleSelection() const;
+    QString selectionGeometryText(const QRect& selection) const;
+    QRect selectionGeometryLabelRect(const QRect& selection,
+                                     const QString& text,
+                                     int position) const;
     void initSelection();
     void initShortcuts();
     void initButtons();
@@ -210,6 +216,7 @@ private:
     bool m_panelsAutoShown{ false };
     bool m_colorGrabActive{ false };
     ColorPicker* m_colorPicker;
+    QPointer<ColorGrabWidget> m_colorGrabber;
     ConfigHandler m_config;
     NotifierBox* m_notifierBox;
     HoverEventFilter* m_eventFilter;

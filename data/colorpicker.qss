@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+QWidget#sharedColorPicker {
+    background: #191b20;
+    border: 1px solid #3e424c;
+    border-radius: 8px;
+}
+
+QWidget#sharedColorPicker QLabel {
+    background: transparent;
+    color: #eef0f5;
+}
+
+QWidget#sharedColorPicker QLabel#presetTitle {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+QWidget#sharedColorPicker QFrame#presetDivider {
+    background: #2c3038;
+    border: none;
+}
+
+QWidget#sharedColorPicker QLabel#pickerStatus {
+    color: #d5b7ef;
+}
+
+QWidget#sharedColorPicker QLineEdit,
+QWidget#sharedColorPicker QPushButton {
+    color: #eef0f5;
+    background: #191b20;
+    border: 1px solid #454b57;
+    border-radius: 6px;
+    padding: 3px 7px;
+}
+
+QWidget#sharedColorPicker QLineEdit#captureHexInput,
+QWidget#sharedColorPicker QPushButton#grabPickerColor {
+    font-size: 14px;
+}
+
+QWidget#sharedColorPicker QPushButton#addColorPreset {
+    padding: 2px 6px;
+}
+
+QWidget#sharedColorPicker QPushButton:hover {
+    background: #2d3139;
+}
+
+QWidget#sharedColorPicker QPushButton:focus,
+QWidget#sharedColorPicker QLineEdit:focus {
+    border-color: @accent@;
+}
+
+QWidget#sharedColorPicker QPushButton:disabled {
+    background: #191b20;
+    border-color: #373b43;
+    color: #9b9da5;
+}
+
+QWidget#sharedColorPicker QListWidget {
+    background: transparent;
+    border: none;
+    outline: none;
+}
+
+QWidget#sharedColorPicker QScrollBar:vertical {
+    background: #21242b;
+    width: 6px;
+    margin: 0;
+}
+
+QWidget#sharedColorPicker QScrollBar::handle:vertical {
+    background: #515663;
+    border-radius: 3px;
+    min-height: 18px;
+}
+
+QWidget#sharedColorPicker QScrollBar::add-line:vertical,
+QWidget#sharedColorPicker QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+QWidget#sharedColorPicker QScrollBar::add-page:vertical,
+QWidget#sharedColorPicker QScrollBar::sub-page:vertical {
+    background: transparent;
+}

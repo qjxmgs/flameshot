@@ -3,19 +3,17 @@
 
 #pragma once
 
-#include "widgets/colorpickerwidget.h"
+#include <QScrollArea>
 
-class ColorPicker : public ColorPickerWidget
+class ColorPickerWidget;
+
+class ColorPicker : public QScrollArea
 {
-    Q_OBJECT
 public:
-    explicit ColorPicker(QWidget* parent = nullptr);
-    void setNewColor();
-signals:
-    void colorSelected(QColor c);
+    explicit ColorPicker(QWidget* parent);
+    ColorPickerWidget* picker() const { return m_picker; }
+    void showAt(const QPoint& position);
 
-protected:
-    void showEvent(QShowEvent* event) override;
-    void hideEvent(QHideEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* e) override;
+private:
+    ColorPickerWidget* m_picker;
 };

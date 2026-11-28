@@ -393,9 +393,8 @@ bool ButtonList::normalizeButtons(QList<int>& buttons)
 
 // USER COLORS
 
-UserColors::UserColors(int min, int max)
+UserColors::UserColors(int min)
   : m_min(min)
-  , m_max(max)
 {}
 
 bool UserColors::check(const QVariant& val)
@@ -418,7 +417,7 @@ bool UserColors::check(const QVariant& val)
 
     int sz = val.toStringList().size();
 
-    return sz >= m_min && sz <= m_max;
+    return sz >= m_min;
 }
 
 QVariant UserColors::process(const QVariant& val)
@@ -456,8 +455,8 @@ QVariant UserColors::fallback()
 QString UserColors::expected()
 {
     return QStringLiteral(
-             "list of colors(min %1 and max %2) separated by comma")
-      .arg(m_min - 1, m_max - 1);
+             "list of at least %1 colors separated by commas")
+      .arg(m_min - 1);
 }
 
 QVariant UserColors::representation(const QVariant& val)
@@ -468,7 +467,8 @@ QVariant UserColors::representation(const QVariant& val)
 
     for (const auto& col : colors) {
         if (col.isValid()) {
-            strColors.append(col.name(QColor::HexRgb));
+            strColors.append(col.name(col.alpha() == 255 ? QColor::HexRgb
+                                                        : QColor::HexArgb));
         } else {
             strColors.append(QStringLiteral("picker"));
         }

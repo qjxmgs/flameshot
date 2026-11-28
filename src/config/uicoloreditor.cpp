@@ -3,6 +3,7 @@
 
 #include "uicoloreditor.h"
 #include "utils/confighandler.h"
+#include "widgets/colorpickerwidget.h"
 
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -10,22 +11,20 @@
 #include <QLineEdit>
 #include <QPainter>
 #include <QRegularExpressionValidator>
-#include <QSignalBlocker>
 #include <QToolButton>
 
 UIcolorEditor::UIcolorEditor(QWidget* parent)
   : QWidget(parent)
-  , m_colorWheel(new color_widgets::ColorWheel(this))
+  , m_picker(new ColorPickerWidget(this))
 {
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(15, 10, 15, 10);
     layout->setSpacing(22);
 
-    m_colorWheel->setFixedSize(150, 150);
-    m_colorWheel->setToolTip(tr("Change the color moving the selectors and see"
-                                " the changes in the preview buttons."));
+    m_picker->setFixedWidth(ColorPickerWidget::preferredWidth);
+    m_picker->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Maximum);
     layout->addStretch();
-    layout->addWidget(m_colorWheel, 0, Qt::AlignVCenter);
+    layout->addWidget(m_picker, 0, Qt::AlignVCenter);
 
     auto* fields = new QGridLayout();
     fields->setVerticalSpacing(10);
@@ -35,18 +34,19 @@ UIcolorEditor::UIcolorEditor(QWidget* parent)
     layout->setAlignment(fields, Qt::AlignVCenter);
     layout->addStretch();
 
-    connect(m_colorWheel,
-            &color_widgets::ColorWheel::colorChanged,
-            this,
-            [this](const QColor& color) {
-                m_colors[m_activeRole] = color;
-                updateSwatch(m_activeRole);
-                m_hexFields[m_activeRole]->setText(color.name());
+    const auto preview = [this](const QColor& color) {
+        m_colors[m_activeRole] = color;
+        updateSwatch(m_activeRole);
+        m_hexFields[m_activeRole]->setText(color.name());
+    };
+    connect(m_picker, &ColorPickerWidget::colorPreviewed, this, preview);
+    connect(m_picker, &ColorPickerWidget::colorSelected, this,
+            [this, preview](const QColor& color) {
+                preview(color);
+                saveColor(m_activeRole);
             });
-    connect(m_colorWheel,
-            &color_widgets::ColorWheel::colorSelected,
-            this,
-            [this] { saveColor(m_activeRole); });
+    connect(m_picker, &ColorPickerWidget::grabRequested,
+            m_picker, &ColorPickerWidget::grabDesktopColor);
     updateComponents();
 }
 
@@ -93,8 +93,7 @@ void UIcolorEditor::selectColor(ColorRole role)
     m_activeRole = role;
     m_swatches[Main]->setChecked(role == Main);
     m_swatches[Contrast]->setChecked(role == Contrast);
-    const QSignalBlocker block(m_colorWheel);
-    m_colorWheel->setColor(m_colors[role]);
+    m_picker->setColor(m_colors[role]);
 }
 
 void UIcolorEditor::updateSwatch(ColorRole role)
@@ -109,7 +108,7 @@ void UIcolorEditor::updateSwatch(ColorRole role)
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QColor("#879ab2"));
         painter.setBrush(m_colors[role]);
-        painter.drawEllipse(QRectF(1, 1, 18, 18));
+        painter.drawRoundedRect(QRectF(1, 1, 18, 18), 4, 4);
     }
     m_swatches[role]->setIcon(QIcon(preview));
 }
@@ -119,6 +118,7 @@ void UIcolorEditor::updateComponents()
     ConfigHandler config;
     const std::array<QColor, ColorRoleCount> colors{ config.uiColor(),
                                                      config.contrastUiColor() };
+    m_picker->setAccent(colors[Main]);
     for (const auto role : { Main, Contrast }) {
         if (m_colors[role] != colors[role]) {
             m_colors[role] = colors[role];

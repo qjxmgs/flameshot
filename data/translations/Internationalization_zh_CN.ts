@@ -3592,4 +3592,51 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
         <translation>%1 (%2)</translation>
     </message>
 </context>
+<context>
+    <name>ColorPickerWidget</name>
+    <message>
+        <source>Presets</source>
+        <translation>预设</translation>
+    </message>
+    <message>
+        <source>+ Add</source>
+        <translation>+ 添加</translation>
+    </message>
+    <message>
+        <source>Add current color to presets</source>
+        <translation>将当前颜色添加到预设</translation>
+    </message>
+    <message>
+        <source>Grab Color</source>
+        <translation>取色</translation>
+    </message>
+    <message>
+        <source>Hex color</source>
+        <translation>十六进制颜色</translation>
+    </message>
+    <message>
+        <source>Saturation, value and hue</source>
+        <translation>饱和度、明度和色相</translation>
+    </message>
+    <message>
+        <source>Replace preset</source>
+        <translation>替换预设</translation>
+    </message>
+    <message>
+        <source>Delete preset</source>
+        <translation>删除预设</translation>
+    </message>
+    <message>
+        <source>Drag presets to reorder, or use Alt with an arrow key.</source>
+        <translation>拖动色块排序，也可以使用 Alt 加方向键。</translation>
+    </message>
+    <message>
+        <source>Could not save presets.</source>
+        <translation>无法保存颜色预设。</translation>
+    </message>
+    <message>
+        <source>Could not capture the screen for color sampling.</source>
+        <translation>无法捕获屏幕进行取色。</translation>
+    </message>
+</context>
 </TS>

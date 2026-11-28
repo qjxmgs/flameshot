@@ -3,7 +3,6 @@ target_sources(
   PRIVATE buttonlistview.cpp
           cacheutils.cpp
           clickablelabel.cpp
-          colorpickereditmode.cpp
           colorpickereditor.cpp
           configerrordetails.cpp
           configresolver.cpp

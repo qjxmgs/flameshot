@@ -1,7 +1,6 @@
 #include "colorgrabwidget.h"
 #include "core/qguiappcurrentscreen.h"
 #include "widgets/capture/overlaymessage.h"
-#include "widgets/panel/sidepanelwidget.h"
 
 #include <QApplication>
 #include <QDebug>
@@ -10,7 +9,7 @@
 #include <QScreen>
 #include <QShortcut>
 #include <QTimer>
-#include <stdexcept>
+#include <QtMath>
 
 // Width (= height) and zoom level of the widget before the user clicks
 #define WIDTH1 77
@@ -22,16 +21,16 @@
 // NOTE: WIDTH1(2) should be divisible by ZOOM1(2) for best precision.
 //       WIDTH1 should be odd so the cursor can be centered on a pixel.
 
-ColorGrabWidget::ColorGrabWidget(QPixmap* p, QWidget* parent)
-  : QWidget(parent)
-  , m_pixmap(p)
+ColorGrabWidget::ColorGrabWidget(const QPixmap& frame,
+                                 QWidget* source,
+                                 OverlayMessage* overlay)
+  : QWidget(source)
+  , m_frame(frame.toImage())
+  , m_overlay(overlay)
   , m_mousePressReceived(false)
   , m_extraZoomActive(false)
   , m_magnifierActive(false)
 {
-    if (p == nullptr) {
-        throw std::logic_error("Pixmap must not be null");
-    }
     setAttribute(Qt::WA_DeleteOnClose);
     // We don't need this widget to receive mouse events because we use
     // eventFilter on other objects that do
@@ -39,9 +38,14 @@ ColorGrabWidget::ColorGrabWidget(QPixmap* p, QWidget* parent)
     setAttribute(Qt::WA_QuitOnClose, false);
     // On Windows: don't activate the widget so CaptureWidget remains active
     setAttribute(Qt::WA_ShowWithoutActivating);
-    setWindowFlags(Qt::BypassWindowManagerHint | Qt::WindowStaysOnTopHint |
+    setWindowFlags(Qt::Tool | Qt::BypassWindowManagerHint | Qt::WindowStaysOnTopHint |
                    Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
     setMouseTracking(true);
+}
+
+ColorGrabWidget::~ColorGrabWidget()
+{
+    stopGrabbing();
 }
 
 void ColorGrabWidget::startGrabbing()
@@ -50,13 +54,16 @@ void ColorGrabWidget::startGrabbing()
     // With this method we just need to make sure that mouse press and release
     // events get consumed before they reach their target widget.
     // This is undone in the destructor.
+    m_grabbing = true;
     qApp->setOverrideCursor(Qt::CrossCursor);
     qApp->installEventFilter(this);
-    OverlayMessage::pushKeyMap(
-      { { tr("Enter or Left Click"), tr("Accept color") },
-        { tr("Hold Left Click"), tr("Precisely select color") },
-        { tr("Space or Right Click"), tr("Toggle magnifier") },
-        { tr("Esc"), tr("Cancel") } });
+    if (m_overlay) {
+        OverlayMessage::pushKeyMap(
+          { { tr("Enter or Left Click"), tr("Accept color") },
+            { tr("Hold Left Click"), tr("Precisely select color") },
+            { tr("Space or Right Click"), tr("Toggle magnifier") },
+            { tr("Esc"), tr("Cancel") } });
+    }
 }
 
 bool ColorGrabWidget::eventFilter(QObject*, QEvent* event)
@@ -68,11 +75,12 @@ bool ColorGrabWidget::eventFilter(QObject*, QEvent* event)
                              ? static_cast<QKeyEvent*>(event)->key()
                              : static_cast<QShortcutEvent*>(event)->key();
         if (key == Qt::Key_Escape) {
-            emit grabAborted();
             finalize();
         } else if (key == Qt::Key_Return || key == Qt::Key_Enter) {
-            emit colorGrabbed(m_color);
-            finalize();
+            const QColor color = getColorAtPoint(cursorPos());
+            if (color.isValid()) {
+                finalize(color);
+            }
         } else if (key == Qt::Key_Space && !m_extraZoomActive) {
             setMagnifierActive(!m_magnifierActive);
         }
@@ -96,12 +104,10 @@ bool ColorGrabWidget::eventFilter(QObject*, QEvent* event)
         }
 
         // Hide overlay message when cursor is over it
-        OverlayMessage* overlayMsg = OverlayMessage::instance();
-        overlayMsg->setVisibility(
-          !overlayMsg->geometry().contains(cursorPos()));
-
-        m_color = getColorAtPoint(cursorPos());
-        emit colorUpdated(m_color);
+        if (m_overlay && parentWidget()) {
+            OverlayMessage::setVisibility(
+              !m_overlay->geometry().contains(parentWidget()->mapFromGlobal(cursorPos())));
+        }
         return true;
     } else if (event->type() == QEvent::MouseButtonPress) {
         m_mousePressReceived = true;
@@ -122,8 +128,12 @@ bool ColorGrabWidget::eventFilter(QObject*, QEvent* event)
         }
         auto* e = static_cast<QMouseEvent*>(event);
         if (e->button() == Qt::LeftButton && m_extraZoomActive) {
-            emit colorGrabbed(getColorAtPoint(cursorPos()));
-            finalize();
+            const QColor color = getColorAtPoint(cursorPos());
+            if (color.isValid()) {
+                finalize(color);
+            } else {
+                setExtraZoomActive(false);
+            }
         }
         return true;
     } else if (event->type() == QEvent::MouseButtonDblClick) {
@@ -156,21 +166,27 @@ QColor ColorGrabWidget::getColorAtPoint(const QPoint& p) const
     if (m_extraZoomActive && geometry().contains(p)) {
         QPoint point = mapFromGlobal(p);
         // we divide coordinate-wise to avoid rounding to nearest
-        return m_previewImage.pixel(
-          QPoint(point.x() / ZOOM2, point.y() / ZOOM2));
+        const QPoint sample(point.x() / ZOOM2, point.y() / ZOOM2);
+        if (m_previewImage.rect().contains(sample)) {
+            return m_previewImage.pixelColor(sample);
+        }
     }
-    QPoint point = p;
-#if defined(Q_OS_MACOS)
-    QScreen* currentScreen = QGuiAppCurrentScreen().currentScreen();
-    if (currentScreen) {
-        point = QPoint((p.x() - currentScreen->geometry().x()) *
-                         currentScreen->devicePixelRatio(),
-                       (p.y() - currentScreen->geometry().y()) *
-                         currentScreen->devicePixelRatio());
+    const QPoint sample = imagePoint(p);
+    return m_frame.rect().contains(sample) ? m_frame.pixelColor(sample) : QColor();
+}
+
+QPoint ColorGrabWidget::imagePoint(const QPoint& globalPosition) const
+{
+    const QWidget* source = parentWidget();
+    if (!source || source->size().isEmpty()) {
+        return { -1, -1 };
     }
-#endif
-    QPixmap pixel = m_pixmap->copy(QRect(point, point));
-    return pixel.toImage().pixel(0, 0);
+    const QPoint local = source->mapFromGlobal(globalPosition);
+    const qreal scaleX = m_overlay ? m_frame.devicePixelRatio()
+                                  : qreal(m_frame.width()) / source->width();
+    const qreal scaleY = m_overlay ? m_frame.devicePixelRatio()
+                                  : qreal(m_frame.height()) / source->height();
+    return { qFloor(local.x() * scaleX), qFloor(local.y() * scaleY) };
 }
 
 void ColorGrabWidget::setExtraZoomActive(bool active)
@@ -180,7 +196,11 @@ void ColorGrabWidget::setExtraZoomActive(bool active)
         hide();
     } else {
         if (!isVisible()) {
-            QTimer::singleShot(250, this, [this]() { show(); });
+            QTimer::singleShot(250, this, [this]() {
+                if (m_grabbing && m_extraZoomActive) {
+                    show();
+                }
+            });
         } else {
             QTimer::singleShot(250, this, [this]() { updateWidget(); });
         }
@@ -200,34 +220,36 @@ void ColorGrabWidget::updateWidget()
     // Set window size and move its center to the mouse cursor
     QRect rect(0, 0, width, width);
 
-    auto realCursorPos = cursorPos();
-    auto adjustedCursorPos = realCursorPos;
-
-#if defined(Q_OS_MACOS)
-    QScreen* currentScreen = QGuiAppCurrentScreen().currentScreen();
-    if (currentScreen) {
-        adjustedCursorPos =
-          QPoint((realCursorPos.x() - currentScreen->geometry().x()) *
-                   currentScreen->devicePixelRatio(),
-                 (realCursorPos.y() - currentScreen->geometry().y()) *
-                   currentScreen->devicePixelRatio());
-    }
-#endif
-
     rect.moveCenter(cursorPos());
     setGeometry(rect);
     // Store a pixmap containing the zoomed-in section around the cursor
     QRect sourceRect(0, 0, width / zoom, width / zoom);
-    sourceRect.moveCenter(adjustedCursorPos);
-    m_previewImage = m_pixmap->copy(sourceRect).toImage();
+    sourceRect.moveCenter(imagePoint(cursorPos()));
+    m_previewImage = m_frame.copy(sourceRect);
     // Repaint
     update();
 }
 
-void ColorGrabWidget::finalize()
+void ColorGrabWidget::stopGrabbing()
 {
+    if (!m_grabbing || !qApp) {
+        return;
+    }
+    m_grabbing = false;
     qApp->removeEventFilter(this);
     qApp->restoreOverrideCursor();
-    OverlayMessage::pop();
+    if (m_overlay) {
+        OverlayMessage::pop();
+    }
+}
+
+void ColorGrabWidget::finalize(const QColor& color)
+{
+    stopGrabbing();
     close();
+    if (color.isValid()) {
+        emit colorGrabbed(color);
+    } else {
+        emit grabAborted();
+    }
 }

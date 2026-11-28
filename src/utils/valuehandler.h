@@ -195,7 +195,7 @@ public:
 class UserColors : public ValueHandler
 {
 public:
-    UserColors(int min, int max);
+    explicit UserColors(int min);
     bool check(const QVariant& val) override;
     QVariant process(const QVariant& val) override;
     QVariant fallback() override;
@@ -203,7 +203,7 @@ public:
     QVariant representation(const QVariant& val) override;
 
 private:
-    int m_min, m_max;
+    int m_min;
 };
 
 class SaveFileExtension : public ValueHandler
