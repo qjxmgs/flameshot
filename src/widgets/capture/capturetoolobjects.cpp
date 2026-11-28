@@ -83,6 +83,9 @@ int CaptureToolObjects::findWithRadius(const QPoint& pos,
 {
     for (int index = m_captureToolObjects.size() - 1; index >= 0; --index) {
         const auto& tool = m_captureToolObjects.at(index);
+        if (!tool) {
+            continue;
+        }
         const bool isText = tool->type() == CaptureTool::TYPE_TEXT;
         if (isText && radius == SEARCH_RADIUS_FAR) {
             continue;
@@ -90,7 +93,7 @@ int CaptureToolObjects::findWithRadius(const QPoint& pos,
         const int reach = isText ? radius + SEARCH_RADIUS_TEXT_HANDICAP : radius;
         const QPoint offset(reach, reach);
         const QRect sampleRect = canvas.intersected(QRect(pos - offset, pos + offset));
-        if (sampleRect.isEmpty()) {
+        if (!tool->boundingRect().adjusted(-1, -1, 1, 1).intersects(sampleRect)) {
             continue;
         }
 

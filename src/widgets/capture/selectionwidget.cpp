@@ -158,7 +158,6 @@ bool SelectionWidget::eventFilter(QObject* obj, QEvent* event)
 {
     if (m_ignoreMouse && dynamic_cast<QMouseEvent*>(event)) {
         m_activeSide = NO_SIDE;
-        unsetCursor();
     } else if (event->type() == QEvent::MouseButtonRelease) {
         parentMouseReleaseEvent(static_cast<QMouseEvent*>(event));
     } else if (event->type() == QEvent::MouseButtonPress) {
@@ -510,47 +509,38 @@ void SelectionWidget::updateAreas()
     m_BHandle.moveTo(m_BArea.center() + m_handleOffset);
 }
 
-void SelectionWidget::updateCursor()
+QCursor SelectionWidget::cursorAt(const QPoint& mousePos) const
 {
-    SideType mouseSide = m_activeSide;
-    if (!m_activeSide) {
-        mouseSide = getMouseSide(parentWidget()->mapFromGlobal(QCursor::pos()));
+    if (m_ignoreMouse) {
+        return Qt::ArrowCursor;
     }
 
+    const SideType mouseSide = m_activeSide ? m_activeSide : getMouseSide(mousePos);
     switch (mouseSide) {
         case TOPLEFT_SIDE:
-            setCursor(Qt::SizeFDiagCursor);
-            break;
         case BOTTOMRIGHT_SIDE:
-            setCursor(Qt::SizeFDiagCursor);
-            break;
+            return Qt::SizeFDiagCursor;
         case TOPRIGHT_SIDE:
-            setCursor(Qt::SizeBDiagCursor);
-            break;
         case BOTTOMLEFT_SIDE:
-            setCursor(Qt::SizeBDiagCursor);
-            break;
+            return Qt::SizeBDiagCursor;
         case LEFT_SIDE:
-            setCursor(Qt::SizeHorCursor);
-            break;
         case RIGHT_SIDE:
-            setCursor(Qt::SizeHorCursor);
-            break;
+            return Qt::SizeHorCursor;
         case TOP_SIDE:
-            setCursor(Qt::SizeVerCursor);
-            break;
         case BOTTOM_SIDE:
-            setCursor(Qt::SizeVerCursor);
-            break;
-        default:
-            if (m_activeSide) {
-                setCursor(Qt::ClosedHandCursor);
-            } else {
-                setCursor(m_idleCentralCursor);
-                return;
-            }
-            break;
+            return Qt::SizeVerCursor;
+        case CENTER:
+            return m_activeSide == CENTER ? QCursor(Qt::ClosedHandCursor)
+                                          : m_idleCentralCursor;
+        case NO_SIDE:
+            return Qt::CrossCursor;
     }
+    return Qt::CrossCursor;
+}
+
+void SelectionWidget::updateCursor()
+{
+    setCursor(cursorAt(parentWidget()->mapFromGlobal(QCursor::pos())));
 }
 
 void SelectionWidget::setGeometryByKeyboard(const QRect& r)

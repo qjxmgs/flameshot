@@ -121,7 +121,9 @@ private:
     void applyLayerOrder(int source, int destination, bool exchange);
     void releaseActiveTool();
     void uncheckActiveTool();
-    void selectToolItemAtPos(const QPoint& pos);
+    int toolLayerAt(const QPoint& pos);
+    void selectToolLayer(int layer);
+    void moveDraggedTool(const QPoint& pos);
     void showColorPicker(const QPoint& pos);
     void applyPickerColor(const QColor& color);
     bool startDrawObjectTool(const QPoint& pos);
@@ -204,6 +206,7 @@ private:
     // Last pressed button
     QPointer<CaptureToolButton> m_activeButton;
     QPointer<CaptureTool> m_activeTool;
+    QPointer<CaptureTool> m_draggedTool;
     bool m_activeToolIsMoved;
     QPointer<QWidget> m_toolWidget;
     QPointer<QMessageBox> m_quitPrompt;
@@ -232,7 +235,7 @@ private:
     CaptureToolObjects m_captureToolObjectsBackup;
 
     QPoint m_mousePressedPos;
-    QPoint m_activeToolOffsetToMouseOnStart;
+    QPoint m_draggedToolStartPos;
 
     // XYWH display position and timer
     bool m_xywhDisplay;
@@ -241,10 +244,6 @@ private:
     QUndoStack m_undoStack;
 
     bool m_existingObjectIsChanged;
-
-    // For start moving after more than X offset
-    QPoint m_startMovePos;
-    bool m_startMove;
 
     // Grid
     bool m_displayGrid{ false };

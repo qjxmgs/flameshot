@@ -28,6 +28,7 @@ public:
     explicit SelectionWidget(QColor c, QWidget* parent = nullptr);
 
     SideType getMouseSide(const QPoint& mousePos) const;
+    QCursor cursorAt(const QPoint& mousePos) const;
     QVector<QRect> handlerAreas();
 
     void setIgnoreMouse(bool ignore);

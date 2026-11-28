@@ -81,7 +81,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
   , m_magnifier(nullptr)
   , m_xywhDisplay(false)
   , m_existingObjectIsChanged(false)
-  , m_startMove(false)
   , m_clipboardWorkaroundDone(false)
 
 {
@@ -702,12 +701,15 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
        any of the conditions that current trigger it you'll need to change here,
        too
     */
+    auto* previewTool = m_previewEnabled && cursor().shape() != Qt::OpenHandCursor
+                          ? activeButtonTool()
+                          : nullptr;
+    const bool paintPreview = previewTool && previewTool->showMousePreview();
     bool save = false;
     if (m_xywhDisplay ||                           // clause 1: xywh display
         m_displayGrid ||                           // clause 2: display grid
         (m_activeTool && m_mouseIsClicked) ||      // clause 3: tool/click
-        (m_previewEnabled && activeButtonTool() && // clause 4: mouse preview
-         m_activeButton->tool()->showMousePreview())) {
+        paintPreview) {                           // clause 4: mouse preview
         painter.save();
         save = true;
     }
@@ -751,9 +753,8 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
 
     if (m_activeTool && m_mouseIsClicked) {
         m_activeTool->process(painter, m_context.screenshot);
-    } else if (m_previewEnabled && activeButtonTool() &&
-               m_activeButton->tool()->showMousePreview()) {
-        m_activeButton->tool()->paintMousePreview(painter, m_context);
+    } else if (paintPreview) {
+        previewTool->paintMousePreview(painter, m_context);
     }
     if (save)
         painter.restore();
@@ -778,8 +779,11 @@ void CaptureWidget::showColorPicker(const QPoint& pos)
 {
     // Try to select new object if current pos out of active object
     auto toolItem = activeToolObject();
-    if (!toolItem || (toolItem && !toolItem->boundingRect().contains(pos))) {
-        selectToolItemAtPos(pos);
+    const auto side = m_selection->getMouseSide(pos);
+    if (!m_activeButton &&
+        (side == SelectionWidget::CENTER || side == SelectionWidget::NO_SIDE) &&
+        (!toolItem || !toolItem->boundingRect().contains(pos))) {
+        selectToolLayer(toolLayerAt(pos));
     }
 
     m_colorPicker->picker()->setColor(m_context.color);
@@ -838,15 +842,22 @@ void CaptureWidget::pushObjectsStateToUndoStack()
     m_captureToolObjectsBackup.clear();
 }
 
-void CaptureWidget::selectToolItemAtPos(const QPoint& pos)
+int CaptureWidget::toolLayerAt(const QPoint& pos)
 {
-    const auto side = m_selection->getMouseSide(pos);
-    if (m_activeButton ||
-        (side != SelectionWidget::NO_SIDE && side != SelectionWidget::CENTER)) {
-        return;
+    if (!rect().contains(pos)) {
+        return -1;
     }
-
+    const auto side = m_selection->getMouseSide(pos);
+    if (side != SelectionWidget::NO_SIDE && side != SelectionWidget::CENTER) {
+        return -1;
+    }
     const int layer = m_captureToolObjects.find(pos, size());
+    const auto tool = m_captureToolObjects.at(layer);
+    return tool && !tool->editMode() && tool->pos() ? layer : -1;
+}
+
+void CaptureWidget::selectToolLayer(int layer)
+{
     if (layer == m_layersPanel->activeLayerIndex()) {
         return;
     }
@@ -861,44 +872,51 @@ void CaptureWidget::selectToolItemAtPos(const QPoint& pos)
 void CaptureWidget::mousePressEvent(QMouseEvent* e)
 {
     activateWindow();
-    m_startMove = false;
-    m_startMovePos = QPoint();
-    m_mousePressedPos = e->pos();
-    m_activeToolOffsetToMouseOnStart = QPoint();
+    m_context.mousePos = e->pos();
     if (m_colorPicker->isVisible()) {
         updateCursor();
         return;
     }
-    // reset object selection if capture area selection is active
-    if (m_selection->getMouseSide(e->pos()) != SelectionWidget::CENTER) {
-        m_layersPanel->setActiveLayer(-1);
-    }
     if (e->button() == Qt::RightButton) {
+        if (m_selection->getMouseSide(e->pos()) != SelectionWidget::CENTER) {
+            selectToolLayer(-1);
+        }
         if (m_activeTool && m_activeTool->editMode()) {
             return;
         }
-        showColorPicker(m_mousePressedPos);
+        showColorPicker(e->pos());
         return;
-    } else if (e->button() == Qt::LeftButton) {
-        m_mouseIsClicked = true;
-
-        // Click using a tool excluding tool MOVE
-        if (startDrawObjectTool(m_mousePressedPos)) {
-            // return if success
-            return;
-        }
     }
+    if (e->button() != Qt::LeftButton) {
+        return;
+    }
+    m_mouseIsClicked = true;
+    m_mousePressedPos = e->pos();
+    m_draggedTool = nullptr;
 
-    // Commit current tool if it has edit widget and mouse click is outside
-    // of it
-    if (m_toolWidget && !m_toolWidget->geometry().contains(e->pos())) {
+    const bool closedEditor = m_toolWidget && !m_toolWidget->geometry().contains(e->pos());
+    if (closedEditor) {
         commitCurrentTool();
         m_toolSettings->setToolWidget(nullptr);
         drawToolsData();
         updateLayersPanel();
     }
 
-    selectToolItemAtPos(m_mousePressedPos);
+    const int layer = toolLayerAt(e->pos());
+    if (layer >= 0) {
+        selectToolLayer(layer);
+        const auto tool = activeToolObject();
+        if (const auto* start = tool ? tool->pos() : nullptr) {
+            m_draggedTool = tool;
+            m_draggedToolStartPos = *start;
+        }
+    } else {
+        selectToolLayer(-1);
+        if (!closedEditor && startDrawObjectTool(e->pos())) {
+            updateCursor();
+            return;
+        }
+    }
     updateSelectionState();
     updateCursor();
 }
@@ -948,44 +966,14 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
     }
 
     m_context.mousePos = e->pos();
-    if (e->buttons() != Qt::LeftButton) {
+    if (e->buttons() != Qt::LeftButton || !m_mouseIsClicked) {
         updateTool(activeButtonTool());
         updateCursor();
         return;
     }
 
-    // The rest assumes that left mouse button is clicked
-    if (!m_activeButton && m_layersPanel->activeLayerIndex() >= 0) {
-        // Move existing object
-        if (!m_startMove) {
-            // Check for the minimal offset to start moving an object
-            if (m_startMovePos.isNull()) {
-                m_startMovePos = e->pos();
-            }
-            if ((e->pos() - m_startMovePos).manhattanLength() >
-                MOUSE_DISTANCE_TO_START_MOVING) {
-                m_startMove = true;
-            }
-        }
-        if (m_startMove) {
-            QPointer<CaptureTool> activeTool =
-              m_captureToolObjects.at(m_layersPanel->activeLayerIndex());
-            if (m_activeToolOffsetToMouseOnStart.isNull()) {
-                setCursor(Qt::ClosedHandCursor);
-                m_activeToolOffsetToMouseOnStart =
-                  e->pos() - *activeTool->pos();
-            }
-            if (!m_activeToolIsMoved) {
-                // save state before movement for undo stack
-                m_captureToolObjectsBackup = m_captureToolObjects;
-            }
-            m_activeToolIsMoved = true;
-            // update the old region of the selection, margins are added to
-            // ensure selection outline is updated too
-            update(paddedUpdateRect(activeTool->boundingRect()));
-            activeTool->move(e->pos() - m_activeToolOffsetToMouseOnStart);
-            drawToolsData();
-        }
+    if (m_draggedTool) {
+        moveDraggedTool(e->pos());
     } else if (m_activeTool) {
         // drawing with a tool
         if (m_adjustmentButtonPressed) {
@@ -1011,12 +999,48 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
     updateCursor();
 }
 
+void CaptureWidget::moveDraggedTool(const QPoint& pos)
+{
+    if (m_draggedTool != activeToolObject()) {
+        return;
+    }
+    const QPoint delta = pos - m_mousePressedPos;
+    if (!m_activeToolIsMoved) {
+        if (delta.manhattanLength() <= MOUSE_DISTANCE_TO_START_MOVING) {
+            return;
+        }
+        m_captureToolObjectsBackup = m_captureToolObjects;
+        m_activeToolIsMoved = true;
+    }
+
+    const QPoint target = m_draggedToolStartPos + delta;
+    if (*m_draggedTool->pos() != target) {
+        update(paddedUpdateRect(m_draggedTool->boundingRect()));
+        m_draggedTool->move(target);
+        drawToolsData();
+    }
+}
+
 void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && m_colorPicker->isVisible()) {
+    if (e->button() != Qt::LeftButton) {
+        return;
+    }
+    m_context.mousePos = e->pos();
+    if (m_colorPicker->isVisible()) {
         m_colorPicker->hide();
     } else if (m_mouseIsClicked) {
-        if (m_activeTool) {
+        if (m_draggedTool) {
+            moveDraggedTool(e->pos());
+            if (m_activeToolIsMoved) {
+                if (m_draggedTool == activeToolObject() &&
+                    *m_draggedTool->pos() != m_draggedToolStartPos) {
+                    pushObjectsStateToUndoStack();
+                } else {
+                    m_captureToolObjectsBackup.clear();
+                }
+            }
+        } else if (m_activeTool) {
             // end draw/edit
             m_activeTool->drawEnd(m_context.mousePos);
             if (m_activeTool->isValid()) {
@@ -1024,14 +1048,10 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
             } else if (!m_toolWidget) {
                 releaseActiveTool();
             }
-        } else {
-            if (m_activeToolIsMoved) {
-                m_activeToolIsMoved = false;
-                pushObjectsStateToUndoStack();
-            }
         }
     }
     m_mouseIsClicked = false;
+    m_draggedTool = nullptr;
     m_activeToolIsMoved = false;
 
     updateSelectionState();
@@ -1690,6 +1710,7 @@ void CaptureWidget::updateActiveLayer(int layer)
     drawToolsData();
     drawObjectSelection();
     updateSelectionState();
+    updateCursor();
 }
 
 void CaptureWidget::selectAll()
@@ -1856,24 +1877,27 @@ void CaptureWidget::updateSizeIndicator()
 
 void CaptureWidget::updateCursor()
 {
-    if (m_colorPicker && m_colorPicker->isVisible()) {
+    if (m_colorGrabActive || (m_colorPicker && m_colorPicker->isVisible())) {
         setCursor(Qt::ArrowCursor);
+    } else if (m_mouseIsClicked && m_draggedTool && m_layersPanel &&
+               m_draggedTool == activeToolObject()) {
+        setCursor(m_activeToolIsMoved ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
+    } else if (!m_previewEnabled) {
+        setCursor(Qt::ArrowCursor);
+    } else if (!m_mouseIsClicked && toolLayerAt(m_context.mousePos) >= 0) {
+        setCursor(Qt::OpenHandCursor);
     } else if (m_activeButton != nullptr &&
                activeButtonToolType() != CaptureTool::TYPE_MOVESELECTION) {
         setCursor(Qt::CrossCursor);
-    } else if (m_selection->getMouseSide(mapFromGlobal(QCursor::pos())) !=
-               SelectionWidget::NO_SIDE) {
-        setCursor(m_selection->cursor());
-    } else if (activeButtonToolType() == CaptureTool::TYPE_MOVESELECTION) {
-        setCursor(Qt::OpenHandCursor);
     } else {
-        setCursor(Qt::CrossCursor);
+        setCursor(m_selection->cursorAt(m_context.mousePos));
     }
 }
 
 void CaptureWidget::updateSelectionState()
 {
-    if (m_colorGrabActive || (m_colorPicker && m_colorPicker->isVisible())) {
+    if (m_draggedTool || m_colorGrabActive ||
+        (m_colorPicker && m_colorPicker->isVisible())) {
         m_selection->setIgnoreMouse(true);
         return;
     }
@@ -2077,12 +2101,15 @@ void CaptureWidget::childEnter()
 {
     m_previewEnabled = false;
     updateTool(activeButtonTool());
+    updateCursor();
 }
 
 void CaptureWidget::childLeave()
 {
     m_previewEnabled = true;
+    m_context.mousePos = mapFromGlobal(QCursor::pos());
     updateTool(activeButtonTool());
+    updateCursor();
 }
 
 void CaptureWidget::setCaptureToolObjects(
@@ -2093,6 +2120,7 @@ void CaptureWidget::setCaptureToolObjects(
     updateLayersPanel();
     drawToolsData();
     updateSelectionState();
+    updateCursor();
 }
 
 void CaptureWidget::undo()
