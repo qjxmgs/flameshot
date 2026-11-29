@@ -58,6 +58,23 @@ QPushButton#captureShapeOption:checked {
     padding: 0;
 }
 
+QLabel#captureCounterStyleTitle {
+    font-weight: 600;
+}
+
+QPushButton#captureCounterStyleOption {
+    padding: 1px;
+}
+
+QPushButton#captureCounterStyleOption:focus:!checked {
+    border-color: #a1a6b5;
+}
+
+QPushButton#captureCounterStyleOption:checked {
+    border: 2px solid @accent@;
+    padding: 0;
+}
+
 QPushButton#capturePanelClose {
     background: transparent;
     border-color: transparent;

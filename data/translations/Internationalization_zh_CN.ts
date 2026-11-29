@@ -3163,6 +3163,42 @@ If on X11 enable Legacy X11 method in the General Settings</source>
         <translation>工具设置</translation>
     </message>
     <message>
+        <source>Counter Style</source>
+        <translation>序号样式</translation>
+    </message>
+    <message>
+        <source>Solid Circle</source>
+        <translation>实心圆</translation>
+    </message>
+    <message>
+        <source>Outline Circle</source>
+        <translation>空心圆</translation>
+    </message>
+    <message>
+        <source>Rounded Square</source>
+        <translation>圆角方块</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>菱形</translation>
+    </message>
+    <message>
+        <source>Map Pin</source>
+        <translation>定位针</translation>
+    </message>
+    <message>
+        <source>Outlined Number</source>
+        <translation>描边数字</translation>
+    </message>
+    <message>
+        <source>Flag</source>
+        <translation>旗帜</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>书签</translation>
+    </message>
+    <message>
         <source>Active thickness:</source>
         <translation type="vanished">当前宽度：</translation>
     </message>

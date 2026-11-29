@@ -9,6 +9,8 @@ class CircleCountTool : public AbstractTwoPointTool
 {
     Q_OBJECT
 public:
+    static constexpr int maxCount = 999;
+
     explicit CircleCountTool(QObject* parent = nullptr);
 
     QIcon icon(const QColor& background, bool inEditor) const override;
@@ -25,6 +27,12 @@ public:
     void paintMousePreview(QPainter& painter,
                            const CaptureContext& context) override;
     bool handleMouseWheelEvent(int, bool, CaptureContext& ctx) override;
+    CounterStyle style() const { return m_style; }
+    void setStyle(CounterStyle style) { m_style = style; }
+    static QPixmap stylePreview(CounterStyle style,
+                                const QColor& color,
+                                int edge,
+                                qreal devicePixelRatio);
 
 protected:
     CaptureTool::Type type() const override;
@@ -35,6 +43,6 @@ public slots:
     void pressed(CaptureContext& context) override;
 
 private:
-    QString m_tempString;
     bool m_valid;
+    CounterStyle m_style = CounterStyle::SolidCircle;
 };

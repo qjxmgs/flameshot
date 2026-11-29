@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/capturerequest.h"
+#include "tools/circlecount/counterstyles.h"
 
 #include <QPainter>
 #include <QPixmap>
@@ -30,6 +31,7 @@ struct CaptureContext
     int toolSize;
     // Current circle count
     int circleCount;
+    CounterStyle counterStyle = CounterStyle::SolidCircle;
     // Mode of the capture widget
     bool fullscreen;
     CaptureRequest request = CaptureRequest::GRAPHICAL_MODE;

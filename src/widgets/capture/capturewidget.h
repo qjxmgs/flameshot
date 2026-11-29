@@ -128,10 +128,11 @@ private:
     void selectToolLayer(int layer);
     void moveDraggedTool(const QPoint& pos);
     AbstractTwoPointTool* activeShape();
-    void updateShapeOptions();
+    void updateToolOptions();
     void activateShapeShortcut(CaptureTool::Type type);
     void setDrawingShape(CaptureTool::Type type);
     void onShapeTypeSelected(CaptureTool::Type type);
+    void onCounterStyleSelected(CounterStyle style);
     bool startShapeDrag(const QPoint& pos);
     void moveShapeHandle(const QPoint& pos, Qt::KeyboardModifiers modifiers);
     bool finishShapeDrag(bool cancel);

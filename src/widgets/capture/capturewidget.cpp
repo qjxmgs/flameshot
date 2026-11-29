@@ -15,6 +15,7 @@
 #include "core/flameshot.h"
 #include "core/qguiappcurrentscreen.h"
 #include "tools/abstracttwopointtool.h"
+#include "tools/circlecount/circlecounttool.h"
 #include "tools/copy/copytool.h"
 #include "tools/shapetools.h"
 #include "tools/toolfactory.h"
@@ -215,6 +216,7 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
 {
     m_undoStack.setUndoLimit(ConfigHandler().undoLimit());
     m_context.circleCount = 1;
+    m_context.counterStyle = counterStyleFromId(m_config.counterStyle());
 
     // Base config of the widget
     m_eventFilter = new HoverEventFilter(this);
@@ -798,7 +800,7 @@ void CaptureWidget::uncheckActiveTool()
     updateTool(activeButtonTool());
     m_activeButton = nullptr;
     releaseActiveTool();
-    updateShapeOptions();
+    updateToolOptions();
     refreshToolSize();
     updateSelectionState();
     updateCursor();
@@ -1203,7 +1205,7 @@ AbstractTwoPointTool* CaptureWidget::activeShape()
     }
 }
 
-void CaptureWidget::updateShapeOptions()
+void CaptureWidget::updateToolOptions()
 {
     if (!m_toolSettings) {
         return;
@@ -1211,6 +1213,16 @@ void CaptureWidget::updateShapeOptions()
     const auto layer = activeToolObject();
     const auto type = layer ? layer->type() : activeButtonToolType();
     m_toolSettings->setShapeType(type);
+    if (type == CaptureTool::TYPE_CIRCLECOUNT) {
+        if (layer) {
+            const auto* counter = static_cast<const CircleCountTool*>(layer.data());
+            m_toolSettings->setCounterStyle(counter->style(), counter->color());
+        } else {
+            m_toolSettings->setCounterStyle(m_context.counterStyle, m_context.color);
+        }
+    } else {
+        m_toolSettings->setCounterStyle(std::nullopt, QColor());
+    }
 }
 
 void CaptureWidget::activateShapeShortcut(CaptureTool::Type type)
@@ -1237,7 +1249,7 @@ void CaptureWidget::setDrawingShape(CaptureTool::Type type)
     if (shapeIsActive) {
         refreshToolSize();
         m_config.setLastToolSize(m_context.toolSize);
-        updateShapeOptions();
+        updateToolOptions();
         updateTool(activeButtonTool());
         updateCursor();
     }
@@ -1276,6 +1288,36 @@ void CaptureWidget::onShapeTypeSelected(CaptureTool::Type type)
     update(paddedUpdateRect(shape->boundingRect()));
     m_captureToolObjects.removeAt(index);
     m_captureToolObjects.insert(index, converted.get());
+    pushObjectsStateToUndoStack();
+}
+
+void CaptureWidget::onCounterStyleSelected(CounterStyle style)
+{
+    const auto layer = activeToolObject();
+    if (!layer) {
+        if (activeButtonToolType() == CaptureTool::TYPE_CIRCLECOUNT &&
+            m_context.counterStyle != style) {
+            m_context.counterStyle = style;
+            m_config.setCounterStyle(static_cast<int>(style));
+            updateTool(activeButtonTool());
+        }
+        return;
+    }
+    if (layer->type() != CaptureTool::TYPE_CIRCLECOUNT ||
+        static_cast<const CircleCountTool*>(layer.data())->style() == style) {
+        return;
+    }
+
+    finishLayerEdit();
+    // Finishing a pending edit can replace the selected object with a copy.
+    const auto selected = activeToolObject();
+    if (!selected || selected->type() != CaptureTool::TYPE_CIRCLECOUNT) {
+        return;
+    }
+    auto* counter = static_cast<CircleCountTool*>(selected.data());
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    update(paddedUpdateRect(counter->boundingRect()));
+    counter->setStyle(style);
     pushObjectsStateToUndoStack();
 }
 
@@ -1655,6 +1697,10 @@ void CaptureWidget::initPanels()
             &SidePanelWidget::shapeTypeSelected,
             this,
             &CaptureWidget::onShapeTypeSelected);
+    connect(m_toolSettings,
+            &SidePanelWidget::counterStyleSelected,
+            this,
+            &CaptureWidget::onCounterStyleSelected);
     m_toolSettings->onColorChanged(m_context.color);
     m_toolSettings->onToolSizeChanged(m_context.toolSize);
     m_layersPanel->fillCaptureTools(m_captureToolObjects.captureToolObjects());
@@ -1896,7 +1942,7 @@ void CaptureWidget::setState(CaptureToolButton* b)
             m_activeButton->setActive(false);
             m_activeButton = nullptr;
         }
-        updateShapeOptions();
+        updateToolOptions();
         refreshToolSize();
         if (m_activeButton) {
             m_config.setLastToolSize(m_context.toolSize);
@@ -2446,7 +2492,7 @@ void CaptureWidget::drawObjectSelection()
             uncheckActiveTool();
         }
     }
-    updateShapeOptions();
+    updateToolOptions();
 }
 
 void CaptureWidget::processPixmapWithTool(QPixmap* pixmap, CaptureTool* tool)
@@ -2507,7 +2553,7 @@ void CaptureWidget::restoreCircleCountState()
             largest = toolItem->count();
         }
     }
-    m_context.circleCount = largest + 1;
+    m_context.circleCount = qMin(largest + 1, CircleCountTool::maxCount);
 }
 
 /**
