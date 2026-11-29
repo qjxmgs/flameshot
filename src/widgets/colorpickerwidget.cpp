@@ -8,6 +8,7 @@
 #include "widgets/panel/colorgrabwidget.h"
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QFile>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -15,6 +16,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -66,7 +68,7 @@ public:
         if (option.state.testFlag(QStyle::State_Selected)) {
             painter->setBrush(Qt::NoBrush);
             painter->setPen(QPen(QColor("#d82aff"), 1.5));
-            painter->drawRoundedRect(chip.adjusted(-2.5, -2.5, 2.5, 2.5), 7, 7);
+            painter->drawRoundedRect(chip.adjusted(0.75, 0.75, -0.75, -0.75), 4.25, 4.25);
         }
         painter->restore();
     }
@@ -279,38 +281,83 @@ public:
         setLayoutDirection(Qt::LeftToRight);
         setWrapping(true);
         setMovement(QListView::Static);
-        setGridSize(QSize(40, rowHeight));
+        setGridSize(QSize(26, 26));
         setResizeMode(QListView::Adjust);
         setUniformItemSizes(true);
-        setFixedHeight(2 * rowHeight);
+        setFixedHeight(gridSize().height());
         setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setItemDelegate(new SwatchDelegate(this));
     }
 
     std::function<void(int, int, int)> moved;
+    std::function<void(QColor)> removeRequested;
+
+    bool canEditPreset(int row) const
+    {
+        return row >= ColorPickerWidget::getDefaultSmallColorPalette().size() &&
+               row < count();
+    }
+
+    void updateVisibleRows()
+    {
+        if (m_dragging) {
+            resetDrag();
+            m_cancelled = true;
+        }
+        updateGridGeometry();
+    }
 
 protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride) {
+            const auto* key = static_cast<QKeyEvent*>(event);
+            if (key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier) {
+                event->accept();
+                return true;
+            }
+        }
+        return QListWidget::event(event);
+    }
+
     bool viewportEvent(QEvent* event) override
     {
         const bool handled = QListWidget::viewportEvent(event);
         if (event->type() == QEvent::Resize) {
-            // Keep six columns when a third row makes the scrollbar appear.
-            const int widthWithScrollBar = width() - verticalScrollBar()->sizeHint().width();
-            const int availableWidth = qMin(viewport()->width(), widthWithScrollBar);
-            const int cellWidth = qMax(1, availableWidth / columns);
-            if (gridSize().width() != cellWidth) {
-                setGridSize(QSize(cellWidth, rowHeight));
-            }
+            updateGridGeometry();
         }
         return handled;
+    }
+
+    void contextMenuEvent(QContextMenuEvent* event) override
+    {
+        const int row = event->reason() == QContextMenuEvent::Keyboard
+                          ? currentRow()
+                          : indexAt(event->pos()).row();
+        if (canEditPreset(row)) {
+            const QColor color = item(row)->data(Qt::UserRole).value<QColor>();
+            auto* menu = new QMenu(this);
+            auto* remove = menu->addAction(ColorPickerWidget::tr("Delete preset"));
+            connect(remove, &QAction::triggered, this, [this, color] {
+                removeRequested(color);
+            });
+            connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+            const QPoint position = event->reason() == QContextMenuEvent::Keyboard
+                                      ? viewport()->mapToGlobal(
+                                          visualItemRect(item(row)).bottomLeft())
+                                      : event->globalPos();
+            menu->popup(position);
+        }
+        event->accept();
     }
 
     void mousePressEvent(QMouseEvent* event) override
     {
         QListWidget::mousePressEvent(event);
         if (m_reorder && event->button() == Qt::LeftButton) {
-            m_source = indexAt(event->position().toPoint());
+            const auto index = indexAt(event->position().toPoint());
+            m_source = canEditPreset(index.row()) ? index : QModelIndex();
             m_pressPosition = event->position().toPoint();
             m_dragging = false;
             m_cancelled = false;
@@ -386,11 +433,18 @@ protected:
             m_cancelled = true;
             return;
         }
+        if (event->key() == Qt::Key_Delete && event->modifiers() == Qt::NoModifier) {
+            if (canEditPreset(currentRow())) {
+                removeRequested(currentItem()->data(Qt::UserRole).value<QColor>());
+            }
+            event->accept();
+            return;
+        }
         if (m_reorder && event->modifiers() == Qt::AltModifier &&
             (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right)) {
             const int direction = event->key() == Qt::Key_Left ? -1 : 1;
             const int row = currentRow();
-            if (row >= 0 && row + direction >= 0 && row + direction < count()) {
+            if (canEditPreset(row) && canEditPreset(row + direction)) {
                 moved(row, row + direction, direction);
             }
             return;
@@ -399,13 +453,40 @@ protected:
     }
 
 private:
+    void updateGridGeometry()
+    {
+        const int rows = (count() + columns - 1) / columns;
+        const bool scrolls = rows > visibleRows;
+        const int scrollWidth = scrolls ? verticalScrollBar()->sizeHint().width() : 0;
+        const int availableWidth = contentsRect().width() - scrollWidth;
+        const int cellSize = qMax(1, (availableWidth - 1) / columns);
+        const QSize cell(cellSize, cellSize);
+        if (gridSize() != cell) {
+            setGridSize(cell);
+        }
+
+        // Keep one trailing pixel for QListView wrapping, then center the seven cells.
+        const int spare = qMax(0, availableWidth - columns * cellSize);
+        const int left = spare / 2;
+        const QMargins margins(left, 0, qMax(0, spare - left - 1), 0);
+        if (viewportMargins() != margins) {
+            setViewportMargins(margins);
+        }
+        setVerticalScrollBarPolicy(scrolls ? Qt::ScrollBarAlwaysOn : Qt::ScrollBarAlwaysOff);
+
+        const int height = qBound(1, rows, visibleRows) * cellSize + 2 * frameWidth();
+        if (maximumHeight() != height) {
+            setFixedHeight(height);
+        }
+    }
+
     void updateDropTarget(const QPoint& position)
     {
         clearDropTarget();
         const QModelIndex index = viewport()->rect().contains(position)
                                     ? indexAt(position)
                                     : QModelIndex();
-        if (!index.isValid() || index == m_source) {
+        if (!canEditPreset(index.row()) || index == m_source) {
             return;
         }
         const QRect area = visualRect(index);
@@ -431,8 +512,8 @@ private:
         }
     }
 
-    static constexpr int columns = 6;
-    static constexpr int rowHeight = 40;
+    static constexpr int columns = 7;
+    static constexpr int visibleRows = 2;
     bool m_reorder;
     bool m_dragging = false;
     bool m_cancelled = false;
@@ -450,6 +531,7 @@ ColorPickerWidget::ColorPickerWidget(QWidget* parent, bool managePresets)
   , m_hex(new QLineEdit(this))
   , m_grab(new QPushButton(QIcon(PathInfo::whiteIconPath() + "colorize.svg"),
                            tr("Grab Color"), this))
+  , m_cycle(new QPushButton(tr("Cycle"), this))
   , m_add(new QPushButton(tr("+ Add"), this))
   , m_status(new QLabel(this))
   , m_color(ConfigHandler().drawColor())
@@ -489,12 +571,18 @@ ColorPickerWidget::ColorPickerWidget(QWidget* parent, bool managePresets)
     layout->addSpacing(8);
 
     auto* header = new QHBoxLayout();
+    header->setSpacing(4);
     auto* title = new QLabel(tr("Presets"), this);
     title->setObjectName(QStringLiteral("presetTitle"));
+    m_cycle->setObjectName(QStringLiteral("cyclePresetColors"));
+    m_cycle->setCheckable(true);
+    m_cycle->setToolTip(tr("Use the next preset color after each drawing"));
     m_add->setObjectName(QStringLiteral("addColorPreset"));
     m_add->setAccessibleName(tr("Add current color to presets"));
     m_add->setToolTip(m_add->accessibleName());
-    header->addWidget(title, 1);
+    header->addWidget(title);
+    header->addWidget(m_cycle);
+    header->addStretch();
     header->addWidget(m_add);
     layout->addLayout(header);
     layout->addSpacing(5);
@@ -502,7 +590,8 @@ ColorPickerWidget::ColorPickerWidget(QWidget* parent, bool managePresets)
 
     setTabOrder(m_hex, m_grab);
     setTabOrder(m_grab, m_plane);
-    setTabOrder(m_plane, m_add);
+    setTabOrder(m_plane, m_cycle);
+    setTabOrder(m_cycle, m_add);
     setTabOrder(m_add, m_presets);
 
     if (managePresets) {
@@ -514,7 +603,9 @@ ColorPickerWidget::ColorPickerWidget(QWidget* parent, bool managePresets)
         layout->addSpacing(8);
         layout->addLayout(actions);
         connect(m_replace, &QPushButton::clicked, this, &ColorPickerWidget::replacePreset);
-        connect(m_delete, &QPushButton::clicked, this, &ColorPickerWidget::deletePreset);
+        connect(m_delete, &QPushButton::clicked, this, [this] {
+            deletePreset(m_presetToEdit);
+        });
         m_presets->setToolTip(tr("Drag presets to reorder, or use Alt with an arrow key."));
     }
     m_status->setObjectName(QStringLiteral("pickerStatus"));
@@ -541,10 +632,16 @@ ColorPickerWidget::ColorPickerWidget(QWidget* parent, bool managePresets)
     m_presets->moved = [this](int source, int target, int zone) {
         movePreset(source, target, zone);
     };
+    m_presets->removeRequested = [this](QColor color) { deletePreset(color); };
     auto* config = ConfigHandler::getInstance();
+    connect(m_cycle, &QPushButton::toggled, config, &ConfigHandler::setCyclePresetColors);
     connect(config, &ConfigHandler::fileChanged, this, &ColorPickerWidget::refreshPresets);
+    connect(config, &ConfigHandler::fileChanged, this, &ColorPickerWidget::refreshPresetCycle);
     connect(config, &ConfigHandler::userColorsChanged, this, &ColorPickerWidget::refreshPresets);
+    connect(config, &ConfigHandler::cyclePresetColorsChanged,
+            this, &ColorPickerWidget::refreshPresetCycle);
     refreshPresets();
+    refreshPresetCycle();
     refreshColor();
 }
 
@@ -557,6 +654,7 @@ void ColorPickerWidget::resizeEvent(QResizeEvent* event)
     const bool compact = width() < 114 + colorWidth + labelWidth;
     m_chip->setFixedSize(width() < 162 ? QSize(20, 20) : QSize(30, 30));
     m_grab->setText(compact ? QString() : label);
+    m_add->setText(width() < 162 ? QStringLiteral("+") : tr("+ Add"));
 }
 
 void ColorPickerWidget::setAccent(const QColor& color)
@@ -634,12 +732,7 @@ bool ColorPickerWidget::commitHex()
 
 void ColorPickerWidget::refreshPresets()
 {
-    QVector<QColor> colors;
-    for (const QColor& color : ConfigHandler().userColors()) {
-        if (color.isValid()) {
-            colors.append(color.toRgb());
-        }
-    }
+    const auto colors = ConfigHandler().userColors();
     if (colors != m_colors) {
         m_colors = colors;
         const int scroll = m_presets->verticalScrollBar()->value();
@@ -649,6 +742,7 @@ void ColorPickerWidget::refreshPresets()
             item->setData(Qt::UserRole, color);
             item->setToolTip(colorName(color));
         }
+        m_presets->updateVisibleRows();
         m_presets->verticalScrollBar()->setValue(scroll);
     }
     updatePresetActions();
@@ -666,9 +760,16 @@ void ColorPickerWidget::updatePresetActions()
     const bool available = proposed.isValid() && !m_colors.contains(proposed.toRgb());
     m_add->setEnabled(available);
     if (m_replace) {
-        m_replace->setEnabled(index >= 0 && available && m_presetToEdit.isValid());
-        m_delete->setEnabled(index >= 0 && m_presetToEdit.isValid() && m_colors.size() > 2);
+        const bool editable = m_presetToEdit.isValid() && m_presets->canEditPreset(index);
+        m_replace->setEnabled(editable && available);
+        m_delete->setEnabled(editable);
     }
+}
+
+void ColorPickerWidget::refreshPresetCycle()
+{
+    const QSignalBlocker blocker(m_cycle);
+    m_cycle->setChecked(ConfigHandler::getInstance()->cyclePresetColors());
 }
 
 void ColorPickerWidget::selectPreset(int row)
@@ -706,7 +807,7 @@ void ColorPickerWidget::addPreset()
 
 void ColorPickerWidget::replacePreset()
 {
-    if (!commitHex()) {
+    if (getDefaultSmallColorPalette().contains(m_presetToEdit) || !commitHex()) {
         return;
     }
     const QColor previous = m_presetToEdit;
@@ -724,30 +825,30 @@ void ColorPickerWidget::replacePreset()
     }
 }
 
-void ColorPickerWidget::deletePreset()
+void ColorPickerWidget::deletePreset(QColor color)
 {
-    const QColor color = m_presetToEdit;
+    if (getDefaultSmallColorPalette().contains(color)) {
+        return;
+    }
     if (ConfigHandler::getInstance()->editUserColors([color](QVector<QColor>& colors) {
         const int index = colors.indexOf(color);
-        int validColors = 0;
-        for (const QColor& entry : colors) {
-            validColors += entry.isValid();
-        }
-        if (index < 0 || validColors <= 2) {
+        if (index < 0) {
             return false;
         }
         colors.removeAt(index);
         return true;
     })) {
-        m_presetToEdit = {};
+        if (m_presetToEdit == color) {
+            m_presetToEdit = {};
+        }
         refreshPresets();
     }
 }
 
 void ColorPickerWidget::movePreset(int source, int target, int dropZone)
 {
-    if (source < 0 || target < 0 || source >= m_colors.size() ||
-        target >= m_colors.size() || source == target) {
+    if (!m_presets->canEditPreset(source) || !m_presets->canEditPreset(target) ||
+        source == target) {
         return;
     }
     const QColor from = m_colors.at(source);
@@ -819,8 +920,8 @@ void ColorPickerWidget::grabDesktopColor()
 const QVector<QColor>& ColorPickerWidget::getDefaultSmallColorPalette()
 {
     static const QVector<QColor> palette = {
-        QColor(), Qt::darkRed, Qt::red, Qt::yellow, Qt::green,
-        Qt::darkGreen, Qt::cyan, Qt::blue, Qt::magenta, Qt::darkMagenta
+        Qt::red, QColor(255, 128, 0), Qt::yellow, Qt::green,
+        Qt::cyan, Qt::blue, QColor(128, 0, 255)
     };
     return palette;
 }

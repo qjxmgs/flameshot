@@ -395,9 +395,17 @@ bool ButtonList::normalizeButtons(QList<int>& buttons)
 
 // USER COLORS
 
-UserColors::UserColors(int min)
-  : m_min(min)
-{}
+static QVector<QColor> withFixedColorPresets(const QVector<QColor>& entries)
+{
+    auto colors = ColorPickerWidget::getDefaultSmallColorPalette();
+    for (const QColor& entry : entries) {
+        const QColor color = entry.toRgb();
+        if (color.isValid() && !colors.contains(color)) {
+            colors.append(color);
+        }
+    }
+    return colors;
+}
 
 bool UserColors::check(const QVariant& val)
 {
@@ -407,7 +415,11 @@ bool UserColors::check(const QVariant& val)
     if (!val.canConvert<QStringList>()) {
         return false;
     }
-    for (const QString& str : val.toStringList()) {
+    const QStringList entries = val.toStringList();
+    if (entries.size() == 1 && entries.first().isEmpty()) {
+        return true;
+    }
+    for (const QString& str : entries) {
 #if QT_VERSION < QT_VERSION_CHECK(6, 4, 0)
         if (!QColor::isValidColor(str) && str != "picker") {
 #else
@@ -417,37 +429,29 @@ bool UserColors::check(const QVariant& val)
         }
     }
 
-    int sz = val.toStringList().size();
-
-    return sz >= m_min;
+    return true;
 }
 
 QVariant UserColors::process(const QVariant& val)
 {
-    QStringList strColors = val.toStringList();
-    if (strColors.isEmpty()) {
-        return fallback();
-    }
-
+    const QStringList strColors = val.toStringList();
     QVector<QColor> colors;
     colors.reserve(strColors.size());
 
     for (const QString& str : strColors) {
         if (str != "picker") {
             colors.append(QColor(str));
-        } else {
-            colors.append(QColor());
         }
     }
 
-    return QVariant::fromValue(colors);
+    return QVariant::fromValue(withFixedColorPresets(colors));
 }
 
 QVariant UserColors::fallback()
 {
     if (ConfigHandler().predefinedColorPaletteLarge()) {
         return QVariant::fromValue(
-          ColorPickerWidget::getDefaultLargeColorPalette());
+          withFixedColorPresets(ColorPickerWidget::getDefaultLargeColorPalette()));
     } else {
         return QVariant::fromValue(
           ColorPickerWidget::getDefaultSmallColorPalette());
@@ -456,24 +460,18 @@ QVariant UserColors::fallback()
 
 QString UserColors::expected()
 {
-    return QCoreApplication::translate(
-             "ValueHandler", "list of at least %1 colors separated by commas")
-      .arg(m_min - 1);
+    return QCoreApplication::translate("ValueHandler",
+                                       "list of colors separated by commas");
 }
 
 QVariant UserColors::representation(const QVariant& val)
 {
-    auto colors = val.value<QVector<QColor>>();
-
+    const auto colors = withFixedColorPresets(val.value<QVector<QColor>>());
     QStringList strColors;
 
     for (const auto& col : colors) {
-        if (col.isValid()) {
-            strColors.append(col.name(col.alpha() == 255 ? QColor::HexRgb
-                                                        : QColor::HexArgb));
-        } else {
-            strColors.append(QStringLiteral("picker"));
-        }
+        strColors.append(col.name(col.alpha() == 255 ? QColor::HexRgb
+                                                    : QColor::HexArgb));
     }
 
     return QVariant::fromValue(strColors);

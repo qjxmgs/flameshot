@@ -68,6 +68,7 @@ private slots:
     void updateAlignment(Qt::AlignmentFlag alignment);
 
 private:
+    void loadFormatting();
     void closeEditor();
 
     QFont m_font;

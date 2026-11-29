@@ -76,12 +76,16 @@ public:
     // recognizedGeneralOptions in the cpp file.
     CONFIG_GETTER_SETTER(userColors, setUserColors, QVector<QColor>);
     bool editUserColors(const std::function<bool(QVector<QColor>&)>& edit);
+    CONFIG_GETTER(cyclePresetColors, bool)
+    void setCyclePresetColors(bool enabled);
     CONFIG_GETTER_SETTER(savePath, setSavePath, QString)
     CONFIG_GETTER_SETTER(savePathFixed, setSavePathFixed, bool)
     CONFIG_GETTER_SETTER(uiLanguage, setUiLanguage, QString)
     CONFIG_GETTER_SETTER(uiColor, setUiColor, QColor)
     CONFIG_GETTER_SETTER(contrastUiColor, setContrastUiColor, QColor)
     CONFIG_GETTER_SETTER(drawColor, setDrawColor, QColor)
+    CONFIG_GETTER_SETTER(displayGrid, setDisplayGrid, bool)
+    CONFIG_GETTER_SETTER(gridSize, setGridSize, int)
     CONFIG_GETTER_SETTER(predefinedColorPaletteLarge,
                          setPredefinedColorPaletteLarge,
                          bool)
@@ -94,7 +98,13 @@ public:
     CONFIG_GETTER_SETTER(filenamePattern, setFilenamePattern, QString)
     CONFIG_GETTER_SETTER(disabledTrayIcon, setDisabledTrayIcon, bool)
     CONFIG_GETTER_SETTER(drawThickness, setDrawThickness, int)
+    CONFIG_SETTER(setLastToolSize, lastToolSize, int)
     CONFIG_GETTER_SETTER(drawFontSize, setDrawFontSize, int)
+    CONFIG_GETTER_SETTER(drawFontBold, setDrawFontBold, bool)
+    CONFIG_GETTER_SETTER(drawFontItalic, setDrawFontItalic, bool)
+    CONFIG_GETTER_SETTER(drawFontUnderline, setDrawFontUnderline, bool)
+    CONFIG_GETTER_SETTER(drawFontStrikeOut, setDrawFontStrikeOut, bool)
+    CONFIG_GETTER_SETTER(drawTextAlignment, setDrawTextAlignment, int)
     CONFIG_GETTER_SETTER(drawCircleCounterSize, setDrawCircleCounterSize, int)
     CONFIG_GETTER_SETTER(drawCircleCounterOutline,
                          setDrawCircleCounterOutline,
@@ -169,6 +179,7 @@ public:
     void setAllTheButtons();
     void setToolSize(CaptureTool::Type toolType, int size);
     int toolSize(CaptureTool::Type toolType);
+    int lastToolSize();
 
     // DEFAULTS
     QString filenamePatternDefault();
@@ -202,6 +213,7 @@ public:
 
 signals:
     void userColorsChanged();
+    void cyclePresetColorsChanged();
     void error() const;
     void errorResolved() const;
     void fileChanged() const;

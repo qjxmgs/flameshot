@@ -14,25 +14,68 @@
 #include <QPropertyAnimation>
 
 namespace {
+constexpr int glyphOversampling = 4;
+
 QColor glassShade(const QColor& theme, float lightness, int alpha = 255)
 {
     return QColor::fromHslF(
       theme.hslHueF(), theme.hslSaturationF(), lightness, alpha / 255.0f);
 }
 
-QPointF visibleGlyphCenter(const QPixmap& glyph)
+QPointF glyphAlignmentCenter(const QImage& glyph)
 {
-    const QImage alpha = glyph.toImage().convertToFormat(QImage::Format_Alpha8);
+    const QImage alpha = glyph.convertToFormat(QImage::Format_Alpha8);
     QRect bounds;
+    QPointF weightedCenter;
+    qreal totalCoverage = 0;
     for (int y = 0; y < alpha.height(); ++y) {
         const auto* row = alpha.constScanLine(y);
         for (int x = 0; x < alpha.width(); ++x) {
             if (row[x] != 0) {
                 bounds |= QRect(x, y, 1, 1);
+                weightedCenter += QPointF(x + 0.5, y + 0.5) * row[x];
+                totalCoverage += row[x];
             }
         }
     }
-    return QRectF(bounds).center() / glyph.devicePixelRatio();
+    const QPointF center = QRectF(bounds).center();
+    if (totalCoverage == 0) {
+        return center;
+    }
+
+    // Balance heavier parts of asymmetric symbols while keeping their outlines centered.
+    const QPointF correction = (weightedCenter / totalCoverage - center) * 0.22;
+    constexpr qreal limit = 0.25 * glyphOversampling;
+    return center + QPointF(qBound(-limit, correction.x(), limit),
+                            qBound(-limit, correction.y(), limit));
+}
+
+QPixmap rasterizeCenteredGlyph(const QPixmap& source,
+                               const QSize& pixelSize,
+                               const QPointF& pixelCenter,
+                               qreal scale,
+                               const QColor& color)
+{
+    QImage glyph = source.toImage();
+    const QPointF glyphCenter = glyphAlignmentCenter(glyph);
+    glyph.setDevicePixelRatio(1.0);
+
+    QImage canvas(pixelSize * glyphOversampling,
+                  QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(Qt::transparent);
+    QPainter placement(&canvas);
+    placement.drawImage((pixelCenter * glyphOversampling - glyphCenter).toPoint(),
+                        glyph);
+    placement.end();
+
+    QImage centered = canvas.scaled(
+      pixelSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    QPainter tint(&centered);
+    tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    tint.fillRect(centered.rect(), color);
+    tint.end();
+    centered.setDevicePixelRatio(scale);
+    return QPixmap::fromImage(centered);
 }
 } // namespace
 
@@ -168,19 +211,25 @@ void CaptureToolButton::paintEvent(QPaintEvent*)
         painter.drawEllipse(QRectF(rect()).adjusted(inset, inset, -inset, -inset));
     }
 
-    QPixmap glyph = icon().pixmap(size() * 0.6, painter.device()->devicePixelRatioF());
+    const qreal scale = painter.device()->devicePixelRatioF();
+    const QPixmap glyph = icon().pixmap(size() * 0.6, scale * glyphOversampling);
     if (!glyph.isNull()) {
-        // SVG view boxes can leave unequal margins around the visible paths.
-        if (m_glyphCacheKey != glyph.cacheKey()) {
-            m_glyphCenter = visibleGlyphCenter(glyph);
-            m_glyphCacheKey = glyph.cacheKey();
+        // Match the ring's device-space center even when it falls between pixels.
+        const QTransform device = painter.deviceTransform();
+        const QPointF pixelCenter = device.map(QRectF(rect()).center()) -
+                                    device.map(QPointF()).toPoint();
+        const QSize pixelSize = size() * scale;
+        const qint64 glyphKey = glyph.cacheKey();
+        if (m_glyphCacheKey != glyphKey || m_glyphPixelCenter != pixelCenter ||
+            m_centeredGlyph.size() != pixelSize ||
+            m_centeredGlyph.devicePixelRatio() != scale) {
+            m_centeredGlyph = rasterizeCenteredGlyph(
+              glyph, pixelSize, pixelCenter, scale,
+              glassShade(m_themeColor, m_darkBackdrop ? 0.86f : 0.17f));
+            m_glyphCacheKey = glyphKey;
+            m_glyphPixelCenter = pixelCenter;
         }
-        const QRectF glyphRect(QPointF(), glyph.deviceIndependentSize());
-        QPainter tint(&glyph);
-        tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        tint.fillRect(glyphRect, glassShade(m_themeColor, m_darkBackdrop ? 0.86f : 0.17f));
-        tint.end();
-        painter.drawPixmap(QRectF(rect()).center() - m_glyphCenter, glyph);
+        painter.drawPixmap(QPointF(), m_centeredGlyph);
     }
 }
 
@@ -247,6 +296,7 @@ void CaptureToolButton::setDarkBackdrop(bool dark)
 {
     if (m_darkBackdrop != dark) {
         m_darkBackdrop = dark;
+        m_centeredGlyph = QPixmap();
         update();
     }
 }

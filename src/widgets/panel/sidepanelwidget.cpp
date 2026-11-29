@@ -7,6 +7,7 @@
 #include <QCheckBox>
 #include <QLabel>
 #include <QPainter>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QVBoxLayout>
 
@@ -168,7 +169,18 @@ void SidePanelWidget::onColorChanged(const QColor& color)
 
 void SidePanelWidget::onToolSizeChanged(int t)
 {
-    m_toolSize = qBound(0, t, maxToolSize);
+    const QSignalBlocker sliderBlocker(m_toolSizeSlider);
+    const QSignalBlocker spinBlocker(m_toolSizeSpin);
+    m_toolSize = qBound(1, t, maxToolSize);
     m_toolSizeSlider->setValue(m_toolSize);
     m_toolSizeSpin->setValue(m_toolSize);
+}
+
+void SidePanelWidget::setGridSettings(bool display, int spacing)
+{
+    const QSignalBlocker switchBlocker(m_gridCheck);
+    const QSignalBlocker sizeBlocker(m_gridSizeSpin);
+    m_gridCheck->setChecked(display);
+    m_gridSizeSpin->setValue(spacing);
+    m_gridSizeSpin->setEnabled(display);
 }

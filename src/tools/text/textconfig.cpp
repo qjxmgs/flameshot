@@ -9,6 +9,7 @@
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QSignalBlocker>
 
 TextConfig::TextConfig(QWidget* parent)
   : QWidget(parent)
@@ -112,6 +113,7 @@ TextConfig::TextConfig(QWidget* parent)
 
 void TextConfig::setFontFamily(const QString& fontFamily)
 {
+    const QSignalBlocker blocker(m_fontsCB);
     m_fontsCB->setCurrentIndex(
       m_fontsCB->findText(fontFamily.isEmpty() ? font().family() : fontFamily));
 }
@@ -166,5 +168,4 @@ void TextConfig::setTextAlignment(Qt::AlignmentFlag alignment)
             m_rightAlignButton->setChecked(false);
             break;
     }
-    emit alignmentChanged(alignment);
 }

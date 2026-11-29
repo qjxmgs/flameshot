@@ -126,6 +126,10 @@ private:
     void moveDraggedTool(const QPoint& pos);
     void showColorPicker(const QPoint& pos);
     void applyPickerColor(const QColor& color);
+    QColor initialDrawColor();
+    void refreshPresetCycle();
+    void setCurrentDrawColor(const QColor& color);
+    void advancePresetColor();
     bool startDrawObjectTool(const QPoint& pos);
     QPointer<CaptureTool> activeToolObject();
     void initContext(bool fullscreen, const CaptureRequest& req);
@@ -147,6 +151,7 @@ private:
     void updateCursor();
     void updateSelectionState();
     void updateTool(CaptureTool* tool);
+    void refreshToolSize();
     void updateLayersPanel();
     bool promptQuit();
     void pushToolToStack();
@@ -248,6 +253,7 @@ private:
     // Grid
     bool m_displayGrid{ false };
     int m_gridSize{ 10 };
+    bool m_cyclePresetColors{ false };
 
     bool m_clipboardWorkaroundDone{ false };
 };

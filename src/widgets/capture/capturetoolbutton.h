@@ -7,6 +7,7 @@
 #include "tools/capturetool.h"
 
 #include <QMap>
+#include <QPixmap>
 #include <QPointF>
 #include <QVariantAnimation>
 #include <QVector>
@@ -57,7 +58,8 @@ private:
 
     const QColor m_themeColor;
     const QColor m_activeColor;
-    QPointF m_glyphCenter;
+    QPixmap m_centeredGlyph;
+    QPointF m_glyphPixelCenter;
     qint64 m_glyphCacheKey = 0;
     bool m_active = false;
     bool m_darkBackdrop = true;

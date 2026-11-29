@@ -22,6 +22,7 @@ public:
     explicit SidePanelWidget(QWidget* parent = nullptr);
     [[nodiscard]] QWidget* toolWidget() const;
     void setToolWidget(QWidget* widget);
+    void setGridSettings(bool display, int spacing);
 
 signals:
     void colorChanged(const QColor& color);

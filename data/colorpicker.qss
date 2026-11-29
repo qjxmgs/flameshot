@@ -38,7 +38,8 @@ QWidget#sharedColorPicker QPushButton#grabPickerColor {
     font-size: 14px;
 }
 
-QWidget#sharedColorPicker QPushButton#addColorPreset {
+QWidget#sharedColorPicker QPushButton#addColorPreset,
+QWidget#sharedColorPicker QPushButton#cyclePresetColors {
     padding: 2px 6px;
 }
 
@@ -48,6 +49,12 @@ QWidget#sharedColorPicker QPushButton:hover {
 
 QWidget#sharedColorPicker QPushButton:focus,
 QWidget#sharedColorPicker QLineEdit:focus {
+    border-color: @accent@;
+}
+
+QWidget#sharedColorPicker QPushButton#cyclePresetColors:checked {
+    color: @accent@;
+    background: #292331;
     border-color: @accent@;
 }
 

@@ -3814,6 +3814,14 @@ If on X11 enable Legacy X11 method in the General Settings</source>
         <translation>预设</translation>
     </message>
     <message>
+        <source>Cycle</source>
+        <translation>轮换</translation>
+    </message>
+    <message>
+        <source>Use the next preset color after each drawing</source>
+        <translation>每次完成绘制后切换到下一个预设颜色</translation>
+    </message>
+    <message>
         <source>+ Add</source>
         <translation>+ 添加</translation>
     </message>
@@ -3924,8 +3932,8 @@ If on X11 enable Legacy X11 method in the General Settings</source>
     </message>
     <message>
         <location filename="../../src/utils/valuehandler.cpp" line="459"/>
-        <source>list of at least %1 colors separated by commas</source>
-        <translation>至少 %1 个颜色值，用逗号分隔</translation>
+        <source>list of colors separated by commas</source>
+        <translation>用逗号分隔的颜色列表</translation>
     </message>
     <message>
         <location filename="../../src/utils/valuehandler.cpp" line="520"/>

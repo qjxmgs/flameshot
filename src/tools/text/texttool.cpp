@@ -13,11 +13,25 @@ TextTool::TextTool(QObject* parent)
   : CaptureTool(parent)
   , m_size(1)
 {
-    QString fontFamily = ConfigHandler().fontFamily();
-    if (!fontFamily.isEmpty()) {
-        m_font.setFamily(ConfigHandler().fontFamily());
+    loadFormatting();
+}
+
+void TextTool::loadFormatting()
+{
+    ConfigHandler config;
+    m_font = QFont();
+    const QString family = config.fontFamily();
+    if (!family.isEmpty()) {
+        m_font.setFamily(family);
     }
-    m_alignment = Qt::AlignLeft;
+    m_font.setBold(config.drawFontBold());
+    m_font.setItalic(config.drawFontItalic());
+    m_font.setUnderline(config.drawFontUnderline());
+    m_font.setStrikeOut(config.drawFontStrikeOut());
+    constexpr Qt::AlignmentFlag alignments[] = {
+        Qt::AlignLeft, Qt::AlignCenter, Qt::AlignRight
+    };
+    m_alignment = alignments[config.drawTextAlignment()];
 }
 
 TextTool::~TextTool()
@@ -263,6 +277,7 @@ void TextTool::drawStart(const CaptureContext& context)
 void TextTool::pressed(CaptureContext& context)
 {
     Q_UNUSED(context)
+    loadFormatting();
 }
 
 void TextTool::onColorChanged(const QColor& color)
@@ -290,9 +305,7 @@ void TextTool::updateText(const QString& newText)
 void TextTool::updateFamily(const QString& text)
 {
     m_font.setFamily(text);
-    if (m_textOld.isEmpty()) {
-        ConfigHandler().setFontFamily(m_font.family());
-    }
+    ConfigHandler().setFontFamily(m_font.family());
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -301,6 +314,7 @@ void TextTool::updateFamily(const QString& text)
 void TextTool::updateFontUnderline(const bool underlined)
 {
     m_font.setUnderline(underlined);
+    ConfigHandler().setDrawFontUnderline(underlined);
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -309,6 +323,7 @@ void TextTool::updateFontUnderline(const bool underlined)
 void TextTool::updateFontStrikeOut(const bool strikeout)
 {
     m_font.setStrikeOut(strikeout);
+    ConfigHandler().setDrawFontStrikeOut(strikeout);
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -317,6 +332,7 @@ void TextTool::updateFontStrikeOut(const bool strikeout)
 void TextTool::updateFontWeight(const QFont::Weight weight)
 {
     m_font.setWeight(weight);
+    ConfigHandler().setDrawFontBold(weight == QFont::Bold);
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -325,6 +341,7 @@ void TextTool::updateFontWeight(const QFont::Weight weight)
 void TextTool::updateFontItalic(const bool italic)
 {
     m_font.setItalic(italic);
+    ConfigHandler().setDrawFontItalic(italic);
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -338,6 +355,10 @@ void TextTool::move(const QPoint& pos)
 void TextTool::updateAlignment(Qt::AlignmentFlag alignment)
 {
     m_alignment = alignment;
+    const int index = alignment == Qt::AlignCenter ? 1
+                    : alignment == Qt::AlignRight  ? 2
+                                                   : 0;
+    ConfigHandler().setDrawTextAlignment(index);
     if (m_widget != nullptr) {
         m_widget->setAlignment(m_alignment);
     }

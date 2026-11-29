@@ -39,11 +39,12 @@ protected:
 private:
     void refreshColor();
     void refreshPresets();
+    void refreshPresetCycle();
     bool commitHex();
     void applyColor(const QColor& color);
     void addPreset();
     void replacePreset();
-    void deletePreset();
+    void deletePreset(QColor color);
     void movePreset(int source, int target, int dropZone);
     void selectPreset(int row);
     void updatePresetActions();
@@ -53,6 +54,7 @@ private:
     QLabel* m_chip;
     QLineEdit* m_hex;
     QPushButton* m_grab;
+    QPushButton* m_cycle;
     QPushButton* m_add;
     QPushButton* m_replace{ nullptr };
     QPushButton* m_delete{ nullptr };
