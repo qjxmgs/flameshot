@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "buttonlistview.h"
+#include "tools/shapetools.h"
 #include "tools/toolfactory.h"
 #include "utils/confighandler.h"
 #include "widgets/capture/capturetoolbutton.h"
@@ -20,14 +21,18 @@ ButtonListView::ButtonListView(QWidget* parent)
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(6);
 
+    m_types.removeAll(CaptureTool::TYPE_RECTANGLE);
+    m_types.removeAll(CaptureTool::TYPE_CIRCLE);
     ToolFactory factory;
     for (const auto type : m_types) {
         const std::unique_ptr<CaptureTool> tool(factory.CreateTool(type));
-        auto* button = new QCheckBox(tool->name(), this);
+        const bool shape = type == CaptureTool::TYPE_SELECTION;
+        const QString name = shape ? shapeGroupName() : tool->name();
+        auto* button = new QCheckBox(name, this);
         button->setObjectName(QStringLiteral("settingsToolChoice"));
         button->setIcon(tool->icon(Qt::white, false));
         button->setIconSize(QSize(16, 16));
-        button->setToolTip(tool->description());
+        button->setToolTip(shape ? name : tool->description());
         button->ensurePolished();
         m_cellWidth = qMax(m_cellWidth, button->sizeHint().width());
         m_buttons.append(button);

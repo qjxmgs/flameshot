@@ -94,6 +94,11 @@ CaptureToolButton::CaptureToolButton(const CaptureTool::Type t, QWidget* parent)
     setAttribute(Qt::WA_Hover);
     initButton();
     setIcon(m_tool->icon(Qt::white, true));
+    if (m_buttonType == CaptureTool::TYPE_GRID) {
+        setCheckable(true);
+        setFocusPolicy(Qt::TabFocus);
+        setAccessibleName(m_tool->name());
+    }
 
     m_haloAnimation.setStartValue(0.0);
     m_haloAnimation.setEndValue(360.0);
@@ -170,9 +175,13 @@ void CaptureToolButton::paintEvent(QPaintEvent*)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
-    const bool hovered = underMouse();
-    const QColor& accent = m_active ? m_activeColor : m_themeColor;
-    const int extraTint = m_active ? 26 : hovered ? 14 : 0;
+    const bool gridButton = m_buttonType == CaptureTool::TYPE_GRID;
+    const bool gridOn = gridButton && isChecked();
+    const bool highlighted = underMouse() || (gridButton && hasFocus());
+    const QColor accent = gridButton && !gridOn
+                            ? QColor(128, 128, 128)
+                            : m_active ? m_activeColor : m_themeColor;
+    const int extraTint = (m_active || gridOn) ? 26 : highlighted ? 14 : 0;
     QLinearGradient glass(0, 0, 0, height());
     glass.setColorAt(0, QColor(255, 255, 255, 26 + extraTint));
     glass.setColorAt(1, glassShade(accent, 0.76f, 12 + extraTint));
@@ -205,7 +214,7 @@ void CaptureToolButton::paintEvent(QPaintEvent*)
         rim.setColorAt(0, glassShade(accent, m_darkBackdrop ? 0.92f : 0.77f, 240));
         rim.setColorAt(0.52, glassShade(accent, m_darkBackdrop ? 0.73f : 0.59f, 175));
         rim.setColorAt(1, glassShade(accent, m_darkBackdrop ? 0.59f : 0.33f, 235));
-        const qreal stroke = hovered ? 1.5 : 1.1;
+        const qreal stroke = gridOn ? 1.8 : highlighted ? 1.5 : 1.1;
         const qreal inset = stroke / 2 + 0.3;
         painter.setPen(QPen(QBrush(rim), stroke));
         painter.drawEllipse(QRectF(rect()).adjusted(inset, inset, -inset, -inset));
@@ -220,12 +229,17 @@ void CaptureToolButton::paintEvent(QPaintEvent*)
                                     device.map(QPointF()).toPoint();
         const QSize pixelSize = size() * scale;
         const qint64 glyphKey = glyph.cacheKey();
+        const QColor glyphColor =
+          gridButton && !gridOn
+            ? glassShade(accent, m_darkBackdrop ? 0.64f : 0.29f)
+            : glassShade(m_themeColor, m_darkBackdrop ? 0.86f : 0.17f);
         if (m_glyphCacheKey != glyphKey || m_glyphPixelCenter != pixelCenter ||
+            m_glyphColor != glyphColor ||
             m_centeredGlyph.size() != pixelSize ||
             m_centeredGlyph.devicePixelRatio() != scale) {
-            m_centeredGlyph = rasterizeCenteredGlyph(
-              glyph, pixelSize, pixelCenter, scale,
-              glassShade(m_themeColor, m_darkBackdrop ? 0.86f : 0.17f));
+            m_centeredGlyph =
+              rasterizeCenteredGlyph(glyph, pixelSize, pixelCenter, scale, glyphColor);
+            m_glyphColor = glyphColor;
             m_glyphCacheKey = glyphKey;
             m_glyphPixelCenter = pixelCenter;
         }
@@ -256,6 +270,10 @@ void CaptureToolButton::hideEvent(QHideEvent* event)
 void CaptureToolButton::mousePressEvent(QMouseEvent* e)
 {
     activateWindow();
+    if (m_buttonType == CaptureTool::TYPE_GRID) {
+        CaptureButton::mousePressEvent(e);
+        return;
+    }
     if (e->button() == Qt::LeftButton) {
         emit pressedButtonLeftClick(this);
         emit pressed();

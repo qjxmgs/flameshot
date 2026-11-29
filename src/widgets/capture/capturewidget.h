@@ -26,6 +26,10 @@
 #include <QUndoStack>
 #include <QWidget>
 
+#include <optional>
+
+class AbstractTwoPointTool;
+class ShapeHandleOverlay;
 class QLabel;
 class QPaintEvent;
 class QResizeEvent;
@@ -89,8 +93,6 @@ private slots:
     void updateActiveLayer(int layer);
     void selectAll();
     void xywhTick();
-    void onDisplayGridChanged(bool display);
-    void onGridSizeChanged(int size);
 
     void startColorGrab();
 
@@ -98,6 +100,7 @@ public:
     void showxywh();
 
 protected:
+    bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* paintEvent) override;
     void mousePressEvent(QMouseEvent* mouseEvent) override;
     void mouseMoveEvent(QMouseEvent* mouseEvent) override;
@@ -124,6 +127,14 @@ private:
     int toolLayerAt(const QPoint& pos);
     void selectToolLayer(int layer);
     void moveDraggedTool(const QPoint& pos);
+    AbstractTwoPointTool* activeShape();
+    void updateShapeOptions();
+    void activateShapeShortcut(CaptureTool::Type type);
+    void setDrawingShape(CaptureTool::Type type);
+    void onShapeTypeSelected(CaptureTool::Type type);
+    bool startShapeDrag(const QPoint& pos);
+    void moveShapeHandle(const QPoint& pos, Qt::KeyboardModifiers modifiers);
+    bool finishShapeDrag(bool cancel);
     void showColorPicker(const QPoint& pos);
     void applyPickerColor(const QColor& color);
     QColor initialDrawColor();
@@ -210,9 +221,25 @@ private:
     QPointer<CaptureToolButton> m_sizeIndButton;
     // Last pressed button
     QPointer<CaptureToolButton> m_activeButton;
+    QPointer<CaptureToolButton> m_shapeButton;
+    CaptureTool::Type m_drawingShape = CaptureTool::TYPE_SELECTION;
     QPointer<CaptureTool> m_activeTool;
     QPointer<CaptureTool> m_draggedTool;
     bool m_activeToolIsMoved;
+
+    struct ShapeDrag
+    {
+        QPointer<AbstractTwoPointTool> tool;
+        QPair<QPoint, QPoint> originalPoints;
+        QPoint startPosition;
+        QPoint fixedPoint;
+        QPoint position;
+        int endpointIndex;
+        bool started = false;
+    };
+    ShapeHandleOverlay* m_shapeHandles = nullptr;
+    std::optional<ShapeDrag> m_shapeDrag;
+
     QPointer<QWidget> m_toolWidget;
     QPointer<QMessageBox> m_quitPrompt;
 
@@ -251,8 +278,8 @@ private:
     bool m_existingObjectIsChanged;
 
     // Grid
+    static constexpr int gridSpacing = 10;
     bool m_displayGrid{ false };
-    int m_gridSize{ 10 };
     bool m_cyclePresetColors{ false };
 
     bool m_clipboardWorkaroundDone{ false };

@@ -68,4 +68,5 @@ target_sources(
           abstractpathtool.h
           abstracttwopointtool.h
           capturetool.h
+          shapetools.h
           toolfactory.h)

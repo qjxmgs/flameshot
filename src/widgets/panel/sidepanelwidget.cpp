@@ -2,49 +2,18 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "sidepanelwidget.h"
+#include "tools/shapetools.h"
+#include "tools/toolfactory.h"
 #include "widgets/colorpickerwidget.h"
 
-#include <QCheckBox>
+#include <QButtonGroup>
 #include <QLabel>
-#include <QPainter>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QVBoxLayout>
 
-namespace {
-
-class GridSwitch : public QCheckBox
-{
-public:
-    explicit GridSwitch(QWidget* parent)
-      : QCheckBox(parent)
-    {
-        setFixedSize(30, 18);
-    }
-
-protected:
-    bool hitButton(const QPoint& position) const override
-    {
-        return rect().contains(position);
-    }
-
-    void paintEvent(QPaintEvent* event) override
-    {
-        Q_UNUSED(event)
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        const QRectF track(1, 2, 28, 14);
-        const QColor accent = palette().color(QPalette::Highlight);
-        painter.setPen(hasFocus() ? accent : QColor("#666c7b"));
-        painter.setBrush(isChecked() ? accent : QColor("#484d59"));
-        painter.drawRoundedRect(track, 7, 7);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor("#f0f2f8"));
-        painter.drawEllipse(QRectF(isChecked() ? 17 : 3, 4, 10, 10));
-    }
-};
-
-}
+#include <memory>
 
 SidePanelWidget::SidePanelWidget(QWidget* parent)
   : QWidget(parent)
@@ -91,28 +60,32 @@ SidePanelWidget::SidePanelWidget(QWidget* parent)
     connect(m_picker, &ColorPickerWidget::colorSelected, this, &SidePanelWidget::colorChanged);
     connect(m_picker, &ColorPickerWidget::grabRequested, this, &SidePanelWidget::grabRequested);
 
-    auto* gridGroup = addGroup();
-    auto* gridRow = new QHBoxLayout(gridGroup);
-    gridRow->setContentsMargins(8, 6, 8, 6);
-    gridRow->setSpacing(6);
-    auto* gridLabel = new QLabel(tr("Display grid"), gridGroup);
-    gridLabel->setWordWrap(true);
-    m_gridCheck = new GridSwitch(gridGroup);
-    m_gridCheck->setAccessibleName(gridLabel->text());
-    m_gridCheck->setToolTip(gridLabel->text());
-    gridLabel->setBuddy(m_gridCheck);
-    m_gridSizeSpin = new QSpinBox(gridGroup);
-    m_gridSizeSpin->setRange(5, 50);
-    m_gridSizeSpin->setSingleStep(5);
-    m_gridSizeSpin->setValue(10);
-    m_gridSizeSpin->setDisabled(true);
-    m_gridSizeSpin->setFixedWidth(56);
-    m_gridSizeSpin->setAccessibleName(tr("Grid spacing"));
-    gridRow->addWidget(gridLabel, 1);
-    gridRow->addWidget(m_gridCheck);
-    gridRow->addWidget(m_gridSizeSpin);
+    m_shapePicker = addGroup();
+    m_shapePicker->setObjectName(QStringLiteral("captureShapePicker"));
+    auto* shapeRow = new QHBoxLayout(m_shapePicker);
+    shapeRow->setContentsMargins(8, 5, 8, 5);
+    shapeRow->setSpacing(5);
+    m_shapeOptions = new QButtonGroup(m_shapePicker);
+    ToolFactory factory;
+    for (const auto type : shapeToolTypes) {
+        const std::unique_ptr<CaptureTool> tool(factory.CreateTool(type));
+        const QIcon icon = tool->icon(QColor("#1b1e25"), false);
+        const QString name = tool->name();
+        auto* button = new QPushButton(icon, QString(), m_shapePicker);
+        button->setObjectName(QStringLiteral("captureShapeOption"));
+        button->setToolTip(name);
+        button->setAccessibleName(name);
+        button->setCheckable(true);
+        button->setIconSize(QSize(17, 17));
+        button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        m_shapeOptions->addButton(button, type);
+        shapeRow->addWidget(button, 1);
+    }
+    connect(m_shapeOptions, &QButtonGroup::idClicked, this, [this](int type) {
+        emit shapeTypeSelected(static_cast<CaptureTool::Type>(type));
+    });
+    m_shapePicker->hide();
     m_layout->addStretch();
-
 
     // tool size sigslots
     connect(m_toolSizeSpin,
@@ -127,15 +100,6 @@ SidePanelWidget::SidePanelWidget(QWidget* parent)
             &SidePanelWidget::toolSizeChanged,
             this,
             &SidePanelWidget::onToolSizeChanged);
-    // Grid feature
-    connect(m_gridCheck, &QCheckBox::clicked, this, [=, this](bool b) {
-        this->m_gridSizeSpin->setEnabled(b);
-        emit this->displayGridChanged(b);
-    });
-    connect(m_gridSizeSpin,
-            qOverload<int>(&QSpinBox::valueChanged),
-            this,
-            &SidePanelWidget::gridSizeChanged);
 }
 
 QWidget* SidePanelWidget::toolWidget() const
@@ -162,6 +126,15 @@ void SidePanelWidget::setToolWidget(QWidget* widget)
     }
 }
 
+void SidePanelWidget::setShapeType(CaptureTool::Type type)
+{
+    auto* option = m_shapeOptions->button(type);
+    m_shapePicker->setVisible(option != nullptr);
+    if (option) {
+        option->setChecked(true);
+    }
+}
+
 void SidePanelWidget::onColorChanged(const QColor& color)
 {
     m_picker->setColor(color);
@@ -174,13 +147,4 @@ void SidePanelWidget::onToolSizeChanged(int t)
     m_toolSize = qBound(1, t, maxToolSize);
     m_toolSizeSlider->setValue(m_toolSize);
     m_toolSizeSpin->setValue(m_toolSize);
-}
-
-void SidePanelWidget::setGridSettings(bool display, int spacing)
-{
-    const QSignalBlocker switchBlocker(m_gridCheck);
-    const QSignalBlocker sizeBlocker(m_gridSizeSpin);
-    m_gridCheck->setChecked(display);
-    m_gridSizeSpin->setValue(spacing);
-    m_gridSizeSpin->setEnabled(display);
 }

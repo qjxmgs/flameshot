@@ -27,6 +27,14 @@ constexpr ToolType actionOrder[] = {
     CaptureTool::TYPE_OPEN_APP, CaptureTool::TYPE_ACCEPT, CaptureTool::TYPE_EXIT,
 };
 
+constexpr ToolType drawingOrder[] = {
+    CaptureTool::TYPE_SELECTION, CaptureTool::TYPE_ARROW,
+    CaptureTool::TYPE_DRAWER, CaptureTool::TYPE_CIRCLECOUNT,
+    CaptureTool::TYPE_TEXT, CaptureTool::TYPE_PENCIL, CaptureTool::TYPE_MARKER,
+    CaptureTool::TYPE_PIXELATE, CaptureTool::TYPE_INVERT,
+    CaptureTool::TYPE_MOVESELECTION,
+};
+
 enum class Anchor { TopLeft, TopRight, BottomCenter };
 
 struct ButtonGroup
@@ -66,16 +74,17 @@ public:
                  : m_selection.top() + m_gap;
     }
 
-    void placeTopRow(ButtonGroup& pin, ButtonGroup& actions, int y)
+    void placeTopRow(ButtonGroup& topLeft, ButtonGroup& actions, int y)
     {
-        if (pin.buttons.isEmpty() || actions.buttons.isEmpty()) {
+        if (topLeft.buttons.isEmpty() || actions.buttons.isEmpty()) {
             return;
         }
 
+        const int topLeftWidth = rowWidth(topLeft.buttons.size());
         const int actionsWidth = rowWidth(actions.buttons.size());
-        const int totalWidth = m_size + m_gap + actionsWidth;
+        const int totalWidth = topLeftWidth + m_gap + actionsWidth;
         const int idealActionX = anchorX(actions.anchor, actionsWidth);
-        QRect pinArea;
+        QRect topLeftArea;
         QRect actionArea;
         int bestDistance = std::numeric_limits<int>::max();
         const auto spans = rowSpans(y);
@@ -83,22 +92,22 @@ public:
             if (span.width() < totalWidth) {
                 continue;
             }
-            const int pinX = qBound(span.left(), m_selection.left(),
-                                    span.right() + 1 - totalWidth);
-            const int actionX = qBound(pinX + m_size + m_gap,
+            const int topLeftX = qBound(span.left(), m_selection.left(),
+                                        span.right() + 1 - totalWidth);
+            const int actionX = qBound(topLeftX + topLeftWidth + m_gap,
                                        idealActionX,
                                        span.right() + 1 - actionsWidth);
-            const int distance = std::abs(pinX - m_selection.left()) +
+            const int distance = std::abs(topLeftX - m_selection.left()) +
                                  std::abs(actionX - idealActionX);
             if (distance < bestDistance) {
                 bestDistance = distance;
-                pinArea = QRect(pinX, y, m_size, m_size);
+                topLeftArea = QRect(topLeftX, y, topLeftWidth, m_size);
                 actionArea = QRect(actionX, y, actionsWidth, m_size);
             }
         }
 
-        if (!pinArea.isEmpty()) {
-            place(pin, pinArea, 1);
+        if (!topLeftArea.isEmpty()) {
+            place(topLeft, topLeftArea, topLeft.buttons.size());
             place(actions, actionArea, actions.buttons.size());
         }
     }
@@ -115,10 +124,11 @@ public:
         int bestDistance = std::numeric_limits<int>::max();
         const auto spans = rowSpans(y);
         for (QRect span : spans) {
-            // Keep the action buttons to the right of the pin on a shared row.
-            if (group.anchor == Anchor::TopRight && !m_pinArea.isEmpty() &&
-                span.top() <= m_pinArea.bottom() && span.bottom() >= m_pinArea.top()) {
-                span.setLeft(qMax(span.left(), m_pinArea.right() + 1 + m_gap));
+            // Keep the action buttons to the right of the top-left group.
+            if (group.anchor == Anchor::TopRight && !m_topLeftArea.isEmpty() &&
+                span.top() <= m_topLeftArea.bottom() &&
+                span.bottom() >= m_topLeftArea.top()) {
+                span.setLeft(qMax(span.left(), m_topLeftArea.right() + 1 + m_gap));
             }
             const int fit = qMin(count, (span.width() + m_gap) / (m_size + m_gap));
             if (fit <= 0 || (!allowPartial && fit < count)) {
@@ -220,7 +230,7 @@ private:
         }
         group.buttons.remove(start, count);
         if (group.anchor == Anchor::TopLeft) {
-            m_pinArea = area;
+            m_topLeftArea = area;
         }
         avoid(area);
     }
@@ -229,7 +239,7 @@ private:
     QRegion m_available;
     const int m_size;
     const int m_gap;
-    QRect m_pinArea;
+    QRect m_topLeftArea;
 };
 
 } // namespace
@@ -270,7 +280,7 @@ void ButtonHandler::updatePosition(const QRect& selection,
     std::array<ButtonGroup, 3> groups{ ButtonGroup{ Anchor::TopLeft, {} },
                                       ButtonGroup{ Anchor::TopRight, {} },
                                       ButtonGroup{ Anchor::BottomCenter, {} } };
-    auto& pin = groups[0];
+    auto& topLeft = groups[0];
     auto& actions = groups[1];
     auto& drawing = groups[2];
     const auto actionPriority = [](const CaptureToolButton* button) {
@@ -278,7 +288,9 @@ void ButtonHandler::updatePosition(const QRect& selection,
     };
     for (auto* button : m_buttons) {
         if (button->tool()->type() == CaptureTool::TYPE_PIN) {
-            pin.buttons.append(button);
+            topLeft.buttons.prepend(button);
+        } else if (button->tool()->type() == CaptureTool::TYPE_GRID) {
+            topLeft.buttons.append(button);
         } else if (actionPriority(button) != std::end(actionOrder)) {
             actions.buttons.append(button);
         } else {
@@ -290,17 +302,27 @@ void ButtonHandler::updatePosition(const QRect& selection,
                   return actionPriority(a) < actionPriority(b);
               });
 
+    const auto drawingPriority = [](const CaptureToolButton* button) {
+        return std::find(std::begin(drawingOrder),
+                         std::end(drawingOrder),
+                         button->tool()->type());
+    };
+    std::stable_sort(drawing.buttons.begin(), drawing.buttons.end(),
+                     [&drawingPriority](const auto* a, const auto* b) {
+                         return drawingPriority(a) < drawingPriority(b);
+                     });
+
     const int size = GlobalValues::buttonBaseSize();
     ToolbarLayout layout(selection, available, size);
     for (const QRect& obstacle : obstacles) {
         layout.avoid(obstacle);
     }
 
-    layout.placeTopRow(pin, actions, layout.outsideY(pin.anchor));
+    layout.placeTopRow(topLeft, actions, layout.outsideY(topLeft.anchor));
     for (auto& group : groups) {
         layout.placeRow(group, layout.outsideY(group.anchor));
     }
-    layout.placeTopRow(pin, actions, layout.insideY(pin.anchor));
+    layout.placeTopRow(topLeft, actions, layout.insideY(topLeft.anchor));
     for (auto& group : groups) {
         layout.placeRow(group, layout.insideY(group.anchor));
     }

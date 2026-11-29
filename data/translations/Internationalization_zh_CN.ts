@@ -374,6 +374,14 @@ Press Space to open the side panel.</source>
 <context>
     <name>CircleTool</name>
     <message>
+        <source>Hollow Circle</source>
+        <translation>空心圆形</translation>
+    </message>
+    <message>
+        <source>Filled Circle</source>
+        <translation>实心圆形</translation>
+    </message>
+    <message>
         <location filename="../../src/tools/circle/circletool.cpp" line="21"/>
         <source>Circle</source>
         <translation>圆环</translation>
@@ -2615,6 +2623,10 @@ You may need to escape the &apos;#&apos; sign as in &apos;\#FFF&apos;</source>
 <context>
     <name>RectangleTool</name>
     <message>
+        <source>Filled Rectangle</source>
+        <translation>实心方框</translation>
+    </message>
+    <message>
         <location filename="../../src/tools/rectangle/rectangletool.cpp" line="23"/>
         <source>Rectangle</source>
         <translation>实心矩形</translation>
@@ -2841,6 +2853,10 @@ If on X11 enable Legacy X11 method in the General Settings</source>
 </context>
 <context>
     <name>SelectionTool</name>
+    <message>
+        <source>Hollow Rectangle</source>
+        <translation>空心方框</translation>
+    </message>
     <message>
         <location filename="../../src/tools/selection/selectiontool.cpp" line="26"/>
         <source>Rectangular Selection</source>
@@ -3114,6 +3130,13 @@ If on X11 enable Legacy X11 method in the General Settings</source>
     <message>
         <source>Mouse Wheel</source>
         <translation>鼠标滚轮</translation>
+    </message>
+</context>
+<context>
+    <name>ShapeTools</name>
+    <message>
+        <source>Shape</source>
+        <translation>方框</translation>
     </message>
 </context>
 <context>

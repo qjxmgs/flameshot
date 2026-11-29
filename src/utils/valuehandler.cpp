@@ -320,7 +320,16 @@ bool ButtonList::check(const QVariant& val)
     return true;
 }
 
-// Helper
+static void mergeShapeButtons(BList& buttons)
+{
+    const auto filledRectangle = buttons.removeAll(BType::TYPE_RECTANGLE);
+    const auto hollowCircle = buttons.removeAll(BType::TYPE_CIRCLE);
+    if ((filledRectangle || hollowCircle) &&
+        !buttons.contains(BType::TYPE_SELECTION)) {
+        buttons.append(BType::TYPE_SELECTION);
+    }
+}
+
 void sortButtons(BList& buttons)
 {
     std::sort(buttons.begin(), buttons.end(), [](BType a, BType b) {
@@ -333,6 +342,7 @@ QVariant ButtonList::process(const QVariant& val)
 {
     auto intButtons = val.value<QList<int>>();
     auto buttons = ButtonList::fromIntList(intButtons);
+    mergeShapeButtons(buttons);
     sortButtons(buttons);
     return QVariant::fromValue(buttons);
 }
@@ -342,13 +352,16 @@ QVariant ButtonList::fallback()
     auto buttons = CaptureToolButton::getIterableButtonTypes();
     buttons.removeOne(CaptureTool::TYPE_SIZEDECREASE);
     buttons.removeOne(CaptureTool::TYPE_SIZEINCREASE);
+    mergeShapeButtons(buttons);
     sortButtons(buttons);
     return QVariant::fromValue(buttons);
 }
 
 QVariant ButtonList::representation(const QVariant& val)
 {
-    auto intList = toIntList(val.value<BList>());
+    auto buttons = val.value<BList>();
+    mergeShapeButtons(buttons);
+    auto intList = toIntList(buttons);
     normalizeButtons(intList);
     return QVariant::fromValue(intList);
 }

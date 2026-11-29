@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "toolfactory.h"
+#include "tools/abstractactiontool.h"
 #include "tools/accept/accepttool.h"
 #include "tools/arrow/arrowtool.h"
 #include "tools/circle/circletool.h"
@@ -28,6 +29,35 @@
 #include "tools/text/texttool.h"
 #include "tools/undo/undotool.h"
 
+#include <QCoreApplication>
+
+namespace {
+
+class GridTool final : public AbstractActionTool
+{
+public:
+    using AbstractActionTool::AbstractActionTool;
+
+    CaptureTool::Type type() const override { return TYPE_GRID; }
+    bool closeOnButtonPressed() const override { return false; }
+
+    QIcon icon(const QColor& background, bool) const override
+    {
+        return QIcon(iconPath(background) + "apps.svg");
+    }
+
+    QString name() const override
+    {
+        return QCoreApplication::translate("SidePanelWidget", "Display grid");
+    }
+
+    QString description() const override { return name(); }
+    CaptureTool* copy(QObject* parent) override { return new GridTool(parent); }
+    void pressed(CaptureContext&) override {}
+};
+
+} // namespace
+
 ToolFactory::ToolFactory(QObject* parent)
   : QObject(parent)
 {}
@@ -45,6 +75,8 @@ CaptureTool* ToolFactory::CreateTool(CaptureTool::Type t, QObject* parent)
         if_TYPE_return_TOOL(TYPE_SELECTION, SelectionTool);
         if_TYPE_return_TOOL(TYPE_RECTANGLE, RectangleTool);
         if_TYPE_return_TOOL(TYPE_CIRCLE, CircleTool);
+        case CaptureTool::TYPE_FILLED_CIRCLE:
+            return new CircleTool(parent, true);
         if_TYPE_return_TOOL(TYPE_MARKER, MarkerTool);
         if_TYPE_return_TOOL(TYPE_MOVESELECTION, MoveTool);
         if_TYPE_return_TOOL(TYPE_UNDO, UndoTool);
@@ -66,6 +98,7 @@ CaptureTool* ToolFactory::CreateTool(CaptureTool::Type t, QObject* parent)
         if_TYPE_return_TOOL(TYPE_SIZEDECREASE, SizeDecreaseTool);
         if_TYPE_return_TOOL(TYPE_INVERT, InvertTool);
         if_TYPE_return_TOOL(TYPE_ACCEPT, AcceptTool);
+        if_TYPE_return_TOOL(TYPE_GRID, GridTool);
         default:
             return nullptr;
     }

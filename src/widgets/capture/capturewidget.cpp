@@ -14,7 +14,10 @@
 #include "config/generalconf.h"
 #include "core/flameshot.h"
 #include "core/qguiappcurrentscreen.h"
+#include "tools/abstracttwopointtool.h"
 #include "tools/copy/copytool.h"
+#include "tools/shapetools.h"
+#include "tools/toolfactory.h"
 #include "utils/abstractlogger.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
@@ -43,6 +46,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <memory>
 
 #if !defined(DISABLE_UPDATE_CHECKER)
 #include "widgets/updatenotificationwidget.h"
@@ -51,6 +55,129 @@
 #define MOUSE_DISTANCE_TO_START_MOVING 3
 
 auto const MOUSE_WHEEL_TRESHOLD = 60;
+
+class ShapeHandleOverlay : public QWidget
+{
+public:
+    ShapeHandleOverlay(const QColor& color, QWidget* parent)
+      : QWidget(parent)
+      , m_color(color)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setGeometry(parent->rect());
+    }
+
+    void setShape(const AbstractTwoPointTool* tool)
+    {
+        QList<QPoint> points;
+        if (tool) {
+            if (tool->type() == CaptureTool::TYPE_DRAWER ||
+                tool->type() == CaptureTool::TYPE_ARROW) {
+                const auto [start, end] = tool->points();
+                points = { start, end };
+            } else {
+                const QRect bounds = tool->pointRect();
+                points = { bounds.topLeft(), bounds.topRight(),
+                           bounds.bottomRight(), bounds.bottomLeft() };
+            }
+        }
+        if (points != m_points) {
+            const QRect oldBounds = updateBounds();
+            m_points = points;
+            update(oldBounds.united(updateBounds()));
+        }
+    }
+
+    int handleAt(const QPoint& pos) const
+    {
+        if (!rect().contains(pos)) {
+            return -1;
+        }
+        int nearest = -1;
+        qint64 nearestDistance = hitRadius * hitRadius + 1;
+        for (int i = 0; i < m_points.size(); ++i) {
+            const QPoint delta = m_points.at(i) - pos;
+            const qint64 distance =
+              qint64(delta.x()) * delta.x() + qint64(delta.y()) * delta.y();
+            if (distance < nearestDistance) {
+                nearest = i;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    bool hasEndpoints() const { return m_points.size() == 2; }
+
+    QPoint point(int index) const { return m_points.at(index); }
+
+    QPoint opposite(int index) const
+    {
+        return point((index + m_points.size() / 2) % m_points.size());
+    }
+
+    Qt::CursorShape cursorForHandle(int index) const
+    {
+        return hasEndpoints() ? Qt::CrossCursor
+                              : resizeCursor(point(index) - opposite(index));
+    }
+
+    static Qt::CursorShape resizeCursor(const QPoint& offset)
+    {
+        return (offset.x() < 0) == (offset.y() < 0) ? Qt::SizeFDiagCursor
+                                                   : Qt::SizeBDiagCursor;
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        if (m_points.isEmpty()) {
+            return;
+        }
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        if (!hasEndpoints()) {
+            const QRectF bounds{ QPointF(point(0)), QPointF(point(2)) };
+            painter.setPen(QPen(QColor(32, 33, 37, 180), 2));
+            painter.drawRect(bounds);
+            painter.setPen(QPen(m_color.lighter(145), 1, Qt::DashLine));
+            painter.drawRect(bounds);
+        }
+
+        painter.setPen(QPen(QColor(32, 33, 37), 1.5));
+        painter.setBrush(Qt::white);
+        for (const auto& point : m_points) {
+            const QRectF handle(point.x() - handleRadius,
+                                point.y() - handleRadius,
+                                2 * handleRadius,
+                                2 * handleRadius);
+            if (hasEndpoints()) {
+                painter.drawEllipse(handle);
+            } else {
+                painter.drawRect(handle);
+            }
+        }
+    }
+
+private:
+    static constexpr int handleRadius = 4;
+    static constexpr int hitRadius = 7;
+
+    QRect updateBounds() const
+    {
+        if (m_points.isEmpty()) {
+            return {};
+        }
+        const QRect bounds = hasEndpoints()
+                               ? QRect(point(0), point(1)).normalized()
+                               : QRect(point(0), point(2));
+        constexpr int margin = handleRadius + 2;
+        return bounds.adjusted(-margin, -margin, margin, margin);
+    }
+
+    QColor m_color;
+    QList<QPoint> m_points;
+};
 
 // CaptureWidget is the main component used to capture the screen. It contains
 // an area of selection with its respective buttons.
@@ -228,8 +355,11 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
     m_buttonHandler->updateScreenRegions(areas);
     m_buttonHandler->hide();
 
+    // Keep annotation handles above the crop border and below the toolbar.
+    m_shapeHandles = new ShapeHandleOverlay(m_uiColor, this);
     initButtons();
     initSelection(); // button handler must be initialized before
+    m_selection->stackUnder(m_shapeHandles);
     initShortcuts(); // must be called after initSelection
     // init magnify
     if (m_config.showMagnifier()) {
@@ -369,6 +499,12 @@ void CaptureWidget::initButtons()
     // This will allow keyboard shortcuts for those buttons to work
     for (CaptureTool::Type t : allButtonTypes) {
         auto* b = new CaptureToolButton(t, this);
+        if (t == CaptureTool::TYPE_SELECTION) {
+            m_shapeButton = b;
+            b->setObjectName(QStringLiteral("captureShapeButton"));
+            b->setToolTip(shapeGroupName());
+            b->setAccessibleName(b->toolTip());
+        }
         b->hide();
         // must be enabled for SelectionWidget's eventFilter to work correctly
         b->setAttribute(Qt::WA_NoMousePropagation);
@@ -387,8 +523,12 @@ void CaptureWidget::initButtons()
                 if (!shortcut.isNull()) {
                     auto shortcuts = newShortcut(shortcut, this, nullptr);
                     for (auto* sc : shortcuts) {
-                        connect(sc, &QShortcut::activated, this, [=, this]() {
-                            setState(b);
+                        connect(sc, &QShortcut::activated, this, [this, b, t]() {
+                            if (shapeToolIndex(t) >= 0) {
+                                activateShapeShortcut(t);
+                            } else {
+                                setState(b);
+                            }
                         });
                     }
                 }
@@ -418,6 +558,18 @@ void CaptureWidget::initButtons()
             vectorButtons << b;
         }
     }
+    m_tools[CaptureTool::TYPE_FILLED_CIRCLE] =
+      ToolFactory().CreateTool(CaptureTool::TYPE_FILLED_CIRCLE, this);
+    auto* gridButton = new CaptureToolButton(CaptureTool::TYPE_GRID, this);
+    gridButton->setObjectName(QStringLiteral("captureGridButton"));
+    gridButton->hide();
+    gridButton->setAttribute(Qt::WA_NoMousePropagation);
+    makeChild(gridButton);
+    connect(gridButton, &QPushButton::toggled, this, [this](bool checked) {
+        m_displayGrid = checked;
+        update(visibleSelection());
+    });
+    vectorButtons.append(gridButton);
     m_buttonHandler->setButtons(vectorButtons);
 }
 
@@ -448,22 +600,9 @@ void CaptureWidget::xywhTick()
     update();
 }
 
-void CaptureWidget::onDisplayGridChanged(bool display)
-{
-    m_displayGrid = display;
-    m_config.setDisplayGrid(display);
-    repaint();
-}
-
-void CaptureWidget::onGridSizeChanged(int size)
-{
-    m_gridSize = size;
-    m_config.setGridSize(size);
-    repaint();
-}
-
 void CaptureWidget::startColorGrab()
 {
+    finishShapeDrag(true);
     if (m_colorGrabber || m_context.screenshot.isNull()) {
         return;
     }
@@ -539,6 +678,7 @@ QPixmap CaptureWidget::pixmap()
 // tool.
 bool CaptureWidget::commitCurrentTool()
 {
+    finishShapeDrag(true);
     if (m_activeTool) {
         processPixmapWithTool(&m_context.screenshot, m_activeTool);
         if (m_activeTool->isValid() && !m_activeTool->editMode() &&
@@ -596,6 +736,9 @@ bool CaptureWidget::promptQuit()
 
 void CaptureWidget::deleteToolWidgetOrClose()
 {
+    if (finishShapeDrag(true)) {
+        return;
+    }
     if (m_colorPicker && m_colorPicker->isVisible()) {
         m_colorPicker->hide();
         updateSelectionState();
@@ -655,6 +798,7 @@ void CaptureWidget::uncheckActiveTool()
     updateTool(activeButtonTool());
     m_activeButton = nullptr;
     releaseActiveTool();
+    updateShapeOptions();
     refreshToolSize();
     updateSelectionState();
     updateCursor();
@@ -662,6 +806,7 @@ void CaptureWidget::uncheckActiveTool()
 
 void CaptureWidget::closeEvent(QCloseEvent* event)
 {
+    finishShapeDrag(true);
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     /* GNOME copy problem workaround, copy
        operation seems to work only when there
@@ -695,6 +840,14 @@ void CaptureWidget::closeEvent(QCloseEvent* event)
     QWidget::closeEvent(event);
 }
 
+bool CaptureWidget::event(QEvent* event)
+{
+    if (event->type() == QEvent::UngrabMouse) {
+        finishShapeDrag(true);
+    }
+    return QWidget::event(event);
+}
+
 void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
 {
     Q_UNUSED(paintEvent)
@@ -715,9 +868,8 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
     const bool paintPreview = previewTool && previewTool->showMousePreview();
     bool save = false;
     if (m_xywhDisplay ||                           // clause 1: xywh display
-        m_displayGrid ||                           // clause 2: display grid
-        (m_activeTool && m_mouseIsClicked) ||      // clause 3: tool/click
-        paintPreview) {                           // clause 4: mouse preview
+        (m_activeTool && m_mouseIsClicked) ||      // clause 2: tool/click
+        paintPreview) {                           // clause 3: mouse preview
         painter.save();
         save = true;
     }
@@ -736,27 +888,25 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
     }
 
     if (m_displayGrid) {
-        QColor uicolor = ConfigHandler().uiColor();
-        uicolor.setAlpha(100);
-        painter.setPen(uicolor);
-        painter.setBrush(QBrush(uicolor));
+        const QRect selection = visibleSelection();
+        const QPoint origin = snapToGrid(selection.topLeft());
+        const int firstX =
+          origin.x() < selection.left() ? origin.x() + gridSpacing : origin.x();
+        const int firstY =
+          origin.y() < selection.top() ? origin.y() + gridSpacing : origin.y();
+        QColor gridColor = m_uiColor;
+        gridColor.setAlpha(100);
 
-        const auto scale{ m_context.screenshot.devicePixelRatio() };
-        auto topLeft = mapToGlobal(m_context.selection.topLeft() / scale);
-        topLeft.rx() -= topLeft.x() % m_gridSize;
-        topLeft.ry() -= topLeft.y() % m_gridSize;
-        topLeft = mapFromGlobal(topLeft);
-
-        const auto step{ m_gridSize / scale };
-        const auto radius{ 1 * scale };
-
-        for (int y = topLeft.y(); y < m_context.selection.bottom() / scale;
-             y += step) {
-            for (int x = topLeft.x(); x < m_context.selection.right() / scale;
-                 x += step) {
-                painter.drawEllipse(x, y, radius, radius);
+        painter.save();
+        painter.setClipRect(selection, Qt::IntersectClip);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(gridColor, 2, Qt::SolidLine, Qt::RoundCap));
+        for (int y = firstY; y <= selection.bottom(); y += gridSpacing) {
+            for (int x = firstX; x <= selection.right(); x += gridSpacing) {
+                painter.drawPoint(x, y);
             }
         }
+        painter.restore();
     }
 
     if (m_activeTool && m_mouseIsClicked) {
@@ -820,7 +970,7 @@ bool CaptureWidget::startDrawObjectTool(const QPoint& pos)
         if (commitCurrentTool()) {
             return false;
         }
-        m_activeTool = m_activeButton->tool()->copy(this);
+        m_activeTool = activeButtonTool()->copy(this);
 
         connect(this,
                 &CaptureWidget::colorChanged,
@@ -880,6 +1030,9 @@ void CaptureWidget::mousePressEvent(QMouseEvent* e)
         return;
     }
     if (e->button() == Qt::RightButton) {
+        if (m_shapeDrag) {
+            return;
+        }
         if (m_selection->getMouseSide(e->pos()) != SelectionWidget::CENTER) {
             selectToolLayer(-1);
         }
@@ -902,6 +1055,12 @@ void CaptureWidget::mousePressEvent(QMouseEvent* e)
         m_toolSettings->setToolWidget(nullptr);
         drawToolsData();
         updateLayersPanel();
+    }
+
+    if (startShapeDrag(e->pos())) {
+        updateSelectionState();
+        updateCursor();
+        return;
     }
 
     const int layer = toolLayerAt(e->pos());
@@ -974,7 +1133,9 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
         return;
     }
 
-    if (m_draggedTool) {
+    if (m_shapeDrag) {
+        moveShapeHandle(e->pos(), e->modifiers());
+    } else if (m_draggedTool) {
         moveDraggedTool(e->pos());
     } else if (m_activeTool) {
         // drawing with a tool
@@ -1023,12 +1184,211 @@ void CaptureWidget::moveDraggedTool(const QPoint& pos)
     }
 }
 
+AbstractTwoPointTool* CaptureWidget::activeShape()
+{
+    const auto tool = activeToolObject();
+    if (!tool || tool->editMode() || !tool->isValid()) {
+        return nullptr;
+    }
+    switch (tool->type()) {
+        case CaptureTool::TYPE_DRAWER:
+        case CaptureTool::TYPE_ARROW:
+        case CaptureTool::TYPE_SELECTION:
+        case CaptureTool::TYPE_RECTANGLE:
+        case CaptureTool::TYPE_CIRCLE:
+        case CaptureTool::TYPE_FILLED_CIRCLE:
+            return static_cast<AbstractTwoPointTool*>(tool.data());
+        default:
+            return nullptr;
+    }
+}
+
+void CaptureWidget::updateShapeOptions()
+{
+    if (!m_toolSettings) {
+        return;
+    }
+    const auto layer = activeToolObject();
+    const auto type = layer ? layer->type() : activeButtonToolType();
+    m_toolSettings->setShapeType(type);
+}
+
+void CaptureWidget::activateShapeShortcut(CaptureTool::Type type)
+{
+    const bool toggleButton = m_activeButton != m_shapeButton ||
+                              m_drawingShape == type;
+    setDrawingShape(type);
+    if (toggleButton) {
+        setState(m_shapeButton);
+    }
+}
+
+void CaptureWidget::setDrawingShape(CaptureTool::Type type)
+{
+    if (m_drawingShape == type) {
+        return;
+    }
+    const bool shapeIsActive = m_activeButton && m_activeButton == m_shapeButton;
+    if (shapeIsActive) {
+        updateTool(activeButtonTool());
+    }
+    m_drawingShape = type;
+    m_config.setShapeMode(shapeToolIndex(type));
+    if (shapeIsActive) {
+        refreshToolSize();
+        m_config.setLastToolSize(m_context.toolSize);
+        updateShapeOptions();
+        updateTool(activeButtonTool());
+        updateCursor();
+    }
+}
+
+void CaptureWidget::onShapeTypeSelected(CaptureTool::Type type)
+{
+    if (shapeToolIndex(type) < 0) {
+        return;
+    }
+    finishShapeDrag(true);
+    const auto selected = activeToolObject();
+    if (!selected) {
+        setDrawingShape(type);
+        return;
+    }
+    if (shapeToolIndex(selected->type()) < 0 || selected->type() == type) {
+        return;
+    }
+
+    // Commit any outstanding style edits before taking the conversion snapshot.
+    finishLayerEdit();
+    const auto* shape = activeShape();
+    if (!shape) {
+        return;
+    }
+    auto* prototype = m_tools.value(type);
+    const std::unique_ptr<AbstractTwoPointTool> converted(
+      static_cast<AbstractTwoPointTool*>(prototype->copy(this)));
+    converted->setPoints(shape->points());
+    converted->onColorChanged(shape->color());
+    converted->onSizeChanged(shape->size());
+
+    const int index = m_layersPanel->activeLayerIndex();
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    update(paddedUpdateRect(shape->boundingRect()));
+    m_captureToolObjects.removeAt(index);
+    m_captureToolObjects.insert(index, converted.get());
+    pushObjectsStateToUndoStack();
+}
+
+bool CaptureWidget::startShapeDrag(const QPoint& pos)
+{
+    const int handle = m_shapeHandles->handleAt(pos);
+    if (handle < 0) {
+        return false;
+    }
+
+    // A pending thickness edit needs its own entry before geometry changes.
+    finishLayerEdit();
+    auto* tool = activeShape();
+    if (!tool) {
+        return false;
+    }
+
+    const QPoint start = m_shapeHandles->point(handle);
+    m_shapeDrag = ShapeDrag{ tool,
+                            tool->points(),
+                            start,
+                            m_shapeHandles->opposite(handle),
+                            start,
+                            m_shapeHandles->hasEndpoints() ? handle : -1 };
+    return true;
+}
+
+void CaptureWidget::moveShapeHandle(const QPoint& pos,
+                                    Qt::KeyboardModifiers modifiers)
+{
+    auto& drag = *m_shapeDrag;
+    const QPoint delta = pos - m_mousePressedPos;
+    if (!drag.tool ||
+        (!drag.started &&
+         delta.manhattanLength() <= MOUSE_DISTANCE_TO_START_MOVING)) {
+        return;
+    }
+
+    QPoint target = drag.startPosition + delta;
+    if (target != drag.startPosition) {
+        if (modifiers.testFlag(Qt::ControlModifier)) {
+            target = drag.tool->adjustedPoint(drag.fixedPoint, target);
+        } else if (m_displayGrid) {
+            target = snapToGrid(target);
+        }
+    }
+
+    auto points = drag.originalPoints;
+    if (target == drag.fixedPoint) {
+        return;
+    }
+    if (drag.endpointIndex == 0) {
+        points.first = target;
+    } else if (drag.endpointIndex == 1) {
+        points.second = target;
+    } else if (target != drag.startPosition) {
+        if (target.x() == drag.fixedPoint.x() ||
+            target.y() == drag.fixedPoint.y()) {
+            return;
+        }
+        points = { drag.fixedPoint, target };
+    }
+    if (drag.tool->points() == points) {
+        return;
+    }
+
+    if (!drag.started) {
+        m_captureToolObjectsBackup = m_captureToolObjects;
+        drag.started = true;
+    }
+    update(paddedUpdateRect(drag.tool->boundingRect()));
+    drag.tool->setPoints(points);
+    drag.position = target;
+    drawToolsData();
+}
+
+bool CaptureWidget::finishShapeDrag(bool cancel)
+{
+    if (!m_shapeDrag) {
+        return false;
+    }
+    const ShapeDrag drag = *m_shapeDrag;
+    m_shapeDrag.reset();
+    m_mouseIsClicked = false;
+
+    if (drag.started) {
+        if (drag.tool && drag.tool->points() != drag.originalPoints) {
+            if (cancel) {
+                update(paddedUpdateRect(drag.tool->boundingRect()));
+                drag.tool->setPoints(drag.originalPoints);
+                drawToolsData();
+            } else {
+                pushObjectsStateToUndoStack();
+            }
+        }
+        m_captureToolObjectsBackup.clear();
+    }
+    updateSelectionState();
+    updateCursor();
+    return true;
+}
+
 void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton) {
         return;
     }
     m_context.mousePos = e->pos();
+    if (m_shapeDrag) {
+        moveShapeHandle(e->pos(), e->modifiers());
+        finishShapeDrag(false);
+        return;
+    }
     if (m_colorPicker->isVisible()) {
         m_colorPicker->hide();
     } else if (m_mouseIsClicked) {
@@ -1167,6 +1527,9 @@ void CaptureWidget::wheelEvent(QWheelEvent* e)
 void CaptureWidget::resizeEvent(QResizeEvent* e)
 {
     QWidget::resizeEvent(e);
+    if (m_shapeHandles) {
+        m_shapeHandles->setGeometry(rect());
+    }
     m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
     if (m_buttonHandler && !m_context.fullscreen) {
         m_buttonHandler->updateScreenRegions(rect());
@@ -1191,6 +1554,9 @@ void CaptureWidget::moveEvent(QMoveEvent* e)
 void CaptureWidget::changeEvent(QEvent* e)
 {
     if (e->type() == QEvent::ActivationChange) {
+        if (!isActiveWindow()) {
+            finishShapeDrag(true);
+        }
         QPoint bottomRight = rect().bottomRight();
         // Update the message in the bottom right corner. A rough estimate is
         // used for the update rect
@@ -1201,13 +1567,12 @@ void CaptureWidget::changeEvent(QEvent* e)
 void CaptureWidget::initContext(bool fullscreen, const CaptureRequest& req)
 {
     m_cyclePresetColors = m_config.cyclePresetColors();
+    m_drawingShape = shapeToolTypes.at(m_config.shapeMode());
     m_context.color = initialDrawColor();
     m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
     m_context.mousePos = mapFromGlobal(QCursor::pos());
     m_context.toolSize = qBound(1, m_config.lastToolSize(), maxToolSize);
     m_context.fullscreen = fullscreen;
-    m_displayGrid = m_config.displayGrid();
-    m_gridSize = m_config.gridSize();
 
     // initialize m_context.request
     m_context.request = req;
@@ -1287,16 +1652,11 @@ void CaptureWidget::initPanels()
             this,
             &CaptureWidget::startColorGrab);
     connect(m_toolSettings,
-            &SidePanelWidget::displayGridChanged,
+            &SidePanelWidget::shapeTypeSelected,
             this,
-            &CaptureWidget::onDisplayGridChanged);
-    connect(m_toolSettings,
-            &SidePanelWidget::gridSizeChanged,
-            this,
-            &CaptureWidget::onGridSizeChanged);
+            &CaptureWidget::onShapeTypeSelected);
     m_toolSettings->onColorChanged(m_context.color);
     m_toolSettings->onToolSizeChanged(m_context.toolSize);
-    m_toolSettings->setGridSettings(m_displayGrid, m_gridSize);
     m_layersPanel->fillCaptureTools(m_captureToolObjects.captureToolObjects());
     updatePanelLayout();
     updateToolButtonPositions();
@@ -1536,13 +1896,14 @@ void CaptureWidget::setState(CaptureToolButton* b)
             m_activeButton->setActive(false);
             m_activeButton = nullptr;
         }
+        updateShapeOptions();
         refreshToolSize();
         if (m_activeButton) {
             m_config.setLastToolSize(m_context.toolSize);
         }
         updateCursor();
         updateSelectionState();
-        updateTool(b->tool());
+        updateTool(m_activeButton ? activeButtonTool() : b->tool());
     }
 }
 
@@ -1626,6 +1987,7 @@ void CaptureWidget::handleToolSignal(CaptureTool::Request r)
 
 void CaptureWidget::onToolSizeChanged(int toolSize)
 {
+    finishShapeDrag(true);
     const auto toolItem = activeToolObject();
     const auto type = toolItem ? toolItem->type() : activeButtonToolType();
     const int size = qBound(1, toolSize, maxToolSize);
@@ -1663,6 +2025,7 @@ void CaptureWidget::onToolSizeChanged(int toolSize)
 
 void CaptureWidget::setDrawColor(const QColor& c)
 {
+    finishShapeDrag(true);
     if (c.isValid()) {
         ConfigHandler().setDrawColor(c);
     }
@@ -1743,9 +2106,9 @@ void CaptureWidget::finishLayerEdit()
 
 void CaptureWidget::updateActiveLayer(int layer)
 {
+    finishShapeDrag(true);
     finishLayerEdit();
     drawToolsData();
-    drawObjectSelection();
     refreshToolSize();
     updateSelectionState();
     updateCursor();
@@ -1762,6 +2125,7 @@ void CaptureWidget::selectAll()
 
 void CaptureWidget::removeToolObject(int index)
 {
+    finishShapeDrag(true);
     if (index < 0 || index >= m_captureToolObjects.size()) {
         return;
     }
@@ -1795,6 +2159,7 @@ void CaptureWidget::removeToolObject(int index)
 
 void CaptureWidget::reorderLayers(int source, int destination, bool exchange)
 {
+    finishShapeDrag(true);
     if (source == destination || !m_captureToolObjects.at(source) ||
         !m_captureToolObjects.at(destination)) {
         return;
@@ -1913,6 +2278,21 @@ void CaptureWidget::updateCursor()
 {
     if (m_colorGrabActive || (m_colorPicker && m_colorPicker->isVisible())) {
         setCursor(Qt::ArrowCursor);
+        return;
+    }
+    if (m_shapeDrag) {
+        const auto& drag = *m_shapeDrag;
+        setCursor(drag.endpointIndex >= 0
+                    ? Qt::CrossCursor
+                    : ShapeHandleOverlay::resizeCursor(drag.position -
+                                                        drag.fixedPoint));
+        return;
+    }
+    const int handle = m_previewEnabled && !m_mouseIsClicked && m_shapeHandles
+                         ? m_shapeHandles->handleAt(m_context.mousePos)
+                         : -1;
+    if (handle >= 0) {
+        setCursor(m_shapeHandles->cursorForHandle(handle));
     } else if (m_mouseIsClicked && m_draggedTool && m_layersPanel &&
                m_draggedTool == activeToolObject()) {
         setCursor(m_activeToolIsMoved ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
@@ -1930,7 +2310,7 @@ void CaptureWidget::updateCursor()
 
 void CaptureWidget::updateSelectionState()
 {
-    if (m_draggedTool || m_colorGrabActive ||
+    if (m_shapeDrag || m_draggedTool || m_colorGrabActive ||
         (m_colorPicker && m_colorPicker->isVisible())) {
         m_selection->setIgnoreMouse(true);
         return;
@@ -2047,19 +2427,26 @@ void CaptureWidget::drawToolsData(bool drawSelection)
     m_context.screenshot = pixmapItem;
     if (drawSelection) {
         drawObjectSelection();
+    } else {
+        m_shapeHandles->setShape(nullptr);
     }
 }
 
 void CaptureWidget::drawObjectSelection()
 {
     auto toolItem = activeToolObject();
+    const auto* shape = activeShape();
+    m_shapeHandles->setShape(shape);
     if (toolItem && !toolItem->editMode()) {
-        QPainter painter(&m_context.screenshot);
-        toolItem->drawObjectSelection(painter);
+        if (!shape) {
+            QPainter painter(&m_context.screenshot);
+            toolItem->drawObjectSelection(painter);
+        }
         if (activeToolObject() && m_activeButton) {
             uncheckActiveTool();
         }
     }
+    updateShapeOptions();
 }
 
 void CaptureWidget::processPixmapWithTool(QPixmap* pixmap, CaptureTool* tool)
@@ -2074,7 +2461,8 @@ CaptureTool* CaptureWidget::activeButtonTool() const
     if (m_activeButton == nullptr) {
         return nullptr;
     }
-    return m_activeButton->tool();
+    return m_activeButton == m_shapeButton ? m_tools.value(m_drawingShape)
+                                          : m_activeButton->tool();
 }
 
 CaptureTool::Type CaptureWidget::activeButtonToolType() const
@@ -2088,19 +2476,17 @@ CaptureTool::Type CaptureWidget::activeButtonToolType() const
 
 QPoint CaptureWidget::snapToGrid(const QPoint& point) const
 {
-    QPoint snapPoint = mapToGlobal(point);
-
-    const auto scale{ m_context.screenshot.devicePixelRatio() };
-
-    snapPoint.setX((qRound(snapPoint.x() / double(m_gridSize)) * m_gridSize));
-    snapPoint.setY((qRound(snapPoint.y() / double(m_gridSize)) * m_gridSize));
-
-    return mapFromGlobal(snapPoint);
+    const QPoint globalPoint = mapToGlobal(point);
+    const int x = qRound(globalPoint.x() / double(gridSpacing)) * gridSpacing;
+    const int y = qRound(globalPoint.y() / double(gridSpacing)) * gridSpacing;
+    return mapFromGlobal(QPoint(x, y));
 }
 
 QPointer<CaptureTool> CaptureWidget::activeToolObject()
 {
-    return m_captureToolObjects.at(m_layersPanel->activeLayerIndex());
+    return m_layersPanel
+             ? m_captureToolObjects.at(m_layersPanel->activeLayerIndex())
+             : QPointer<CaptureTool>();
 }
 
 void CaptureWidget::makeChild(QWidget* w)
@@ -2168,6 +2554,7 @@ void CaptureWidget::setCaptureToolObjects(
   const CaptureToolObjects& captureToolObjects)
 {
     // Used for undo/redo
+    finishShapeDrag(true);
     m_captureToolObjects = captureToolObjects;
     updateLayersPanel();
     drawToolsData();
@@ -2178,6 +2565,9 @@ void CaptureWidget::setCaptureToolObjects(
 
 void CaptureWidget::undo()
 {
+    if (finishShapeDrag(true)) {
+        return;
+    }
     if (m_activeTool &&
         (m_activeTool->isChanged() || m_activeTool->editMode())) {
         // Remove selection on undo, at the same time commit current tool will
@@ -2197,6 +2587,9 @@ void CaptureWidget::undo()
 
 void CaptureWidget::redo()
 {
+    if (finishShapeDrag(true)) {
+        return;
+    }
     // drawToolsData is called twice to update both previous and new regions
     // FIXME this is a temporary workaround
     drawToolsData();
@@ -2210,6 +2603,7 @@ void CaptureWidget::redo()
 
 void CaptureWidget::cancel()
 {
+    finishShapeDrag(true);
     if (m_activeButton != nullptr) {
         uncheckActiveTool();
     }

@@ -92,6 +92,19 @@ QRect AbstractTwoPointTool::boundingRect() const
     return rect.normalized();
 }
 
+QRect AbstractTwoPointTool::pointRect() const
+{
+    const auto& [first, second] = m_points;
+    return QRect(QPoint(qMin(first.x(), second.x()), qMin(first.y(), second.y())),
+                 QPoint(qMax(first.x(), second.x()), qMax(first.y(), second.y())));
+}
+
+QPoint AbstractTwoPointTool::adjustedPoint(const QPoint& anchor,
+                                          const QPoint& point) const
+{
+    return anchor + adjustedVector(point - anchor);
+}
+
 void AbstractTwoPointTool::drawEnd(const QPoint& p)
 {
     Q_UNUSED(p)
@@ -104,7 +117,7 @@ void AbstractTwoPointTool::drawMove(const QPoint& p)
 
 void AbstractTwoPointTool::drawMoveWithAdjustment(const QPoint& p)
 {
-    m_points.second = m_points.first + adjustedVector(p - m_points.first);
+    m_points.second = adjustedPoint(m_points.first, p);
 }
 
 void AbstractTwoPointTool::onColorChanged(const QColor& c)

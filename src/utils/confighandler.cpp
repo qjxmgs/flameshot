@@ -126,6 +126,7 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
     OPTION("drawArrowSize"                ,LowerBoundedInt    ( 0, 0          )),
     OPTION("drawSelectionSize"            ,LowerBoundedInt    ( 0, 0          )),
     OPTION("drawCircleSize"               ,LowerBoundedInt    ( 0, 0          )),
+    OPTION("drawFilledCircleSize"         ,LowerBoundedInt    ( 0, 0          )),
     OPTION("drawInvertSize"               ,LowerBoundedInt    ( 0, 0          )),
     OPTION("drawFontSize"                ,LowerBoundedInt    ( 1, 8          )),
     OPTION("drawFontBold"                 ,Bool               ( false         )),
@@ -139,6 +140,7 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
     OPTION("drawRectangleSize"           ,LowerBoundedInt    ( 1, 1          )),
     OPTION("drawMarkerSize"              ,LowerBoundedInt    ( 1, 5          )),
     OPTION("drawColor"                   ,Color              ( Qt::red       )),
+    // Keep the former grid settings valid when loading existing profiles.
     OPTION("displayGrid"                  ,Bool               ( false         )),
     OPTION("gridSize"                     ,BoundedInt         ( 5, 50, 10     )),
     OPTION("userColors"                  ,UserColors         (               )),
@@ -155,6 +157,7 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
     OPTION("jpegQuality"                 , BoundedInt        ( 0,100,75      )),
     OPTION("reverseArrow"                ,Bool               ( false         )),
     OPTION("arrowStyle"                  ,BoundedInt         ( 0, 1, 0       )),
+    OPTION("shapeMode"                   ,BoundedInt         ( 0, 3, 0       )),
     OPTION("insecurePixelate"            ,Bool               ( false         )),
 #if defined(Q_OS_WIN)
     // Not visible on settings dialog
@@ -432,6 +435,8 @@ static QString toolSizeKey(CaptureTool::Type type)
             return QStringLiteral("drawSelectionSize");
         case CaptureTool::TYPE_CIRCLE:
             return QStringLiteral("drawCircleSize");
+        case CaptureTool::TYPE_FILLED_CIRCLE:
+            return QStringLiteral("drawFilledCircleSize");
         case CaptureTool::TYPE_INVERT:
             return QStringLiteral("drawInvertSize");
         case CaptureTool::TYPE_TEXT:

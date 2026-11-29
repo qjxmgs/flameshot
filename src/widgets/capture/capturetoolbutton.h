@@ -59,6 +59,7 @@ private:
     const QColor m_themeColor;
     const QColor m_activeColor;
     QPixmap m_centeredGlyph;
+    QColor m_glyphColor;
     QPointF m_glyphPixelCenter;
     qint64 m_glyphCacheKey = 0;
     bool m_active = false;

@@ -9,7 +9,7 @@ class CircleTool : public AbstractTwoPointTool
 {
     Q_OBJECT
 public:
-    explicit CircleTool(QObject* parent = nullptr);
+    explicit CircleTool(QObject* parent = nullptr, bool filled = false);
 
     QIcon icon(const QColor& background, bool inEditor) const override;
     QString name() const override;
@@ -23,4 +23,7 @@ protected:
 
 public slots:
     void pressed(CaptureContext& context) override;
+
+private:
+    const bool m_filled;
 };

@@ -51,6 +51,8 @@ public:
         TYPE_INVERT = 22,
         TYPE_ACCEPT = 23,
         TYPE_CANCEL = 24,
+        TYPE_GRID = 25, // Fixed toolbar control, excluded from the settings list.
+        TYPE_FILLED_CIRCLE = 26, // Available from the shape picker.
     };
     Q_ENUM(Type);
 

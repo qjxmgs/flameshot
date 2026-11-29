@@ -3,14 +3,16 @@
 
 #pragma once
 
+#include "tools/capturetool.h"
+
 #include <QPointer>
 #include <QSpinBox>
 #include <QWidget>
 
+class QButtonGroup;
 class QVBoxLayout;
 class ColorPickerWidget;
 class QSlider;
-class QCheckBox;
 
 constexpr int maxToolSize = 50;
 
@@ -22,14 +24,13 @@ public:
     explicit SidePanelWidget(QWidget* parent = nullptr);
     [[nodiscard]] QWidget* toolWidget() const;
     void setToolWidget(QWidget* widget);
-    void setGridSettings(bool display, int spacing);
+    void setShapeType(CaptureTool::Type type);
 
 signals:
     void colorChanged(const QColor& color);
     void toolSizeChanged(int size);
     void grabRequested();
-    void displayGridChanged(bool display);
-    void gridSizeChanged(int size);
+    void shapeTypeSelected(CaptureTool::Type type);
 
 public slots:
     void onToolSizeChanged(int tool);
@@ -41,7 +42,7 @@ private:
     ColorPickerWidget* m_picker;
     QSpinBox* m_toolSizeSpin;
     QSlider* m_toolSizeSlider;
+    QWidget* m_shapePicker;
+    QButtonGroup* m_shapeOptions;
     int m_toolSize{};
-    QCheckBox* m_gridCheck{ nullptr };
-    QSpinBox* m_gridSizeSpin{ nullptr };
 };

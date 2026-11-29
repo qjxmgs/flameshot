@@ -48,6 +48,16 @@ QPushButton:disabled, QSpinBox:disabled {
     border-color: #383c47;
 }
 
+QPushButton#captureShapeOption {
+    min-height: 22px;
+    padding: 1px;
+}
+
+QPushButton#captureShapeOption:checked {
+    border: 2px solid @accent@;
+    padding: 0;
+}
+
 QPushButton#capturePanelClose {
     background: transparent;
     border-color: transparent;

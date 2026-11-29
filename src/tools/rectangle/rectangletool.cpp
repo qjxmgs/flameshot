@@ -20,7 +20,7 @@ QIcon RectangleTool::icon(const QColor& background, bool inEditor) const
 }
 QString RectangleTool::name() const
 {
-    return tr("Rectangle");
+    return tr("Filled Rectangle");
 }
 
 CaptureTool::Type RectangleTool::type() const
@@ -43,13 +43,13 @@ CaptureTool* RectangleTool::copy(QObject* parent)
 void RectangleTool::process(QPainter& painter, const QPixmap& pixmap)
 {
     Q_UNUSED(pixmap)
-    QPen orig_pen = painter.pen();
-    QBrush orig_brush = painter.brush();
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(
       QPen(color(), size(), Qt::SolidLine, Qt::SquareCap, Qt::RoundJoin));
     painter.setBrush(QBrush(color()));
     if (size() == 0) {
-        painter.drawRect(QRect(points().first, points().second));
+        painter.drawRect(pointRect());
     } else {
         QPainterPath path;
         int offset =
@@ -64,8 +64,7 @@ void RectangleTool::process(QPainter& painter, const QPixmap& pixmap)
           size());
         painter.fillPath(path, color());
     }
-    painter.setPen(orig_pen);
-    painter.setBrush(orig_brush);
+    painter.restore();
 }
 
 void RectangleTool::drawStart(const CaptureContext& context)

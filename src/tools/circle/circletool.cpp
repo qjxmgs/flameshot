@@ -5,8 +5,9 @@
 
 #include <QPainter>
 
-CircleTool::CircleTool(QObject* parent)
+CircleTool::CircleTool(QObject* parent, bool filled)
   : AbstractTwoPointTool(parent)
+  , m_filled(filled)
 {
     m_supportsDiagonalAdj = true;
 }
@@ -14,16 +15,17 @@ CircleTool::CircleTool(QObject* parent)
 QIcon CircleTool::icon(const QColor& background, bool inEditor) const
 {
     Q_UNUSED(inEditor)
-    return QIcon(iconPath(background) + "circle-outline.svg");
+    return QIcon(iconPath(background) +
+                 (m_filled ? "circle-filled.svg" : "circle-outline.svg"));
 }
 QString CircleTool::name() const
 {
-    return tr("Circle");
+    return m_filled ? tr("Filled Circle") : tr("Hollow Circle");
 }
 
 CaptureTool::Type CircleTool::type() const
 {
-    return CaptureTool::TYPE_CIRCLE;
+    return m_filled ? CaptureTool::TYPE_FILLED_CIRCLE : CaptureTool::TYPE_CIRCLE;
 }
 
 QString CircleTool::description() const
@@ -33,7 +35,7 @@ QString CircleTool::description() const
 
 CaptureTool* CircleTool::copy(QObject* parent)
 {
-    auto* tool = new CircleTool(parent);
+    auto* tool = new CircleTool(parent, m_filled);
     copyParams(this, tool);
     return tool;
 }
@@ -41,8 +43,21 @@ CaptureTool* CircleTool::copy(QObject* parent)
 void CircleTool::process(QPainter& painter, const QPixmap& pixmap)
 {
     Q_UNUSED(pixmap)
-    painter.setPen(QPen(color(), size()));
-    painter.drawEllipse(QRect(points().first, points().second));
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    if (m_filled) {
+        const qreal offset = size() / 2.0;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color());
+        const QRectF bounds = QRectF(pointRect()).adjusted(
+          -offset, -offset, offset, offset);
+        painter.drawEllipse(bounds);
+    } else {
+        painter.setPen(QPen(color(), size()));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(pointRect());
+    }
+    painter.restore();
 }
 
 void CircleTool::pressed(CaptureContext& context)
